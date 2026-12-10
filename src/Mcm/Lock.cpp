@@ -3,6 +3,7 @@
 #include "Mcm/Notes.h"
 #include "hxef/Box.h"
 #include "hxef/Flash.h"
+#include "hxef/Log.h"
 #include "hxef/Mcm.h"
 #include "hxef/Settings.h"
 #include "hxef/Text.h"
@@ -22,9 +23,9 @@
 // once, not after the half second a row's change waits, locks the session and
 // has MCM draw the page again, so the buttons go and the grey line stands in
 // their place. From then on Bridge.cpp refuses every change but those of Log
-// detail and Log files kept, Buttons.cpp every button, and the plugin's other
-// pages show their rows greyed and shut, as below. Only an edit of an ini file
-// and a game restart unlock, see Settings::Locked.
+// detail, Log files kept and bTraceLogs, Buttons.cpp every button, and the
+// plugin's other pages show their rows greyed and shut, as below. Only an edit
+// of an ini file and a game restart unlock, see Settings::Locked.
 //
 // MCM has no greyed row of its own, and it sets each row's colour, alpha
 // with it, and builds each row's control again every time it draws the row.
@@ -35,8 +36,8 @@
 // Enter on the list before MCM's own key handlers, which listen at 0. Up,
 // Down, the wheel and the pointer over a row still move and scroll, so a row
 // shows its help. A press that gets past all this is refused all the same.
-// The main page is never shut, since it holds only Log detail, Log files kept
-// and the buttons, which hide themselves while locked.
+// The main page is never shut, since it holds only Log detail, Log files kept,
+// bTraceLogs and the buttons, which hide themselves while locked.
 namespace hxef::Mcm
 {
 	namespace
@@ -50,9 +51,8 @@ namespace hxef::Mcm
 		constexpr std::string_view SHUT_ID = "LockSettings:Shut"sv;
 		constexpr std::string_view LINE = ".line"sv;
 
-		// Vanilla's own button word, which the game translates. The box starts
-		// on it, so an Enter or a gamepad's A pressed by mistake locks nothing.
-		constexpr const char*   CANCEL_WORD = "$CANCEL";
+		// The box starts on CANCEL, so an Enter or a gamepad's A pressed by
+		// mistake locks nothing.
 		constexpr std::uint32_t CANCEL_BUTTON = 1;
 
 		// -------------------------------------------------------------------
@@ -114,7 +114,7 @@ namespace hxef::Mcm
 				}
 				Trace::Line("menu", "MCM's {:s} button asks first", LOCK_ID);
 				const auto body = Text::MenuLock(Text::LockLine::kBox);
-				Box::Ask("", body.c_str(), { Text::MenuLock(Text::LockLine::kButton), CANCEL_WORD }, new Answered, CANCEL_BUTTON);
+				Box::Ask("", body.c_str(), { Text::MenuLock(Text::LockLine::kButton), Box::CANCEL_WORD }, new Answered, CANCEL_BUTTON);
 			}
 		};
 
@@ -301,8 +301,8 @@ namespace hxef::Mcm
 				}
 			}
 			a_list.Invoke("addEventListener", std::array{ mark, marker });
-			if (!heard && !g_unheard.exchange(true)) {
-				REX::WARN("MCM's settings list refused a listener, so {:s}'s locked pages may still take a click or a key. They keep their values all the same.",
+			if (!heard) {
+				Log::WarnOnce(g_unheard, "MCM's settings list refused a listener, so {:s}'s locked pages may still take a click or a key. They keep their values all the same.",
 					Name());
 			}
 		}
@@ -351,8 +351,8 @@ namespace hxef::Mcm
 		}
 		Value function;
 		a_movie.CreateFunction(&function, &g_pressed);
-		if (!a_plugin.SetMember(LOCK_ID, function) && !g_warned.exchange(true)) {
-			REX::WARN("MCM's {:s} button could not be given its function, so it does nothing.", LOCK_ID);
+		if (!a_plugin.SetMember(LOCK_ID, function)) {
+			Log::WarnOnce(g_warned, "MCM's {:s} button could not be given its function, so it does nothing.", LOCK_ID);
 		}
 	}
 

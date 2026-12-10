@@ -2,9 +2,11 @@
 
 #include "hxef/Plugin.h"
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 // What the files of the folder share. Private to this folder.
 namespace hxef::Mcm
@@ -102,12 +104,33 @@ namespace hxef::Mcm
 	[[nodiscard]] std::optional<std::string> LockText(std::string_view a_id);
 	void                                     AddLock(Scaleform::GFx::Movie& a_movie, Scaleform::GFx::Value& a_plugin);
 
+	// The Preset rows of a plugin with Options::presets, in PresetRows.cpp,
+	// each nothing or false for any other id or a plugin without presets:
+	// whether a_id is 1 of the 3 hidden switches, changes:Presets,
+	// own:Presets and about:Presets, and what each says, the words of a
+	// row's line as html, the pick's place in the list for iPreset:Presets
+	// and its change, which answers the page and is true for that id, the 2
+	// text fields' words and a text typed into them, the list's entries,
+	// the grey line under Preset written on its row each frame, true when it
+	// changed it, and the 2 buttons' functions put on a_plugin, as AddButtons
+	// does.
+	[[nodiscard]] bool                                    IsPresetSwitch(std::string_view a_id);
+	[[nodiscard]] std::optional<bool>                     PresetShows(std::string_view a_id);
+	[[nodiscard]] std::optional<std::string>              PresetText(std::string_view a_id);
+	[[nodiscard]] std::optional<std::int32_t>             PresetValue(std::string_view a_id);
+	bool                                                  SetPreset(const Params& a_params, std::string_view a_id);
+	[[nodiscard]] std::optional<std::string>              PresetString(std::string_view a_id);
+	[[nodiscard]] std::optional<bool>                     SetPresetString(std::string_view a_id, std::string_view a_typed);
+	[[nodiscard]] std::optional<std::vector<std::string>> PresetList(std::string_view a_id);
+	bool                                                  PresetPageWork(Scaleform::GFx::Value& a_entries);
+	void                                                  AddPresetButtons(Scaleform::GFx::Movie& a_movie, Scaleform::GFx::Value& a_plugin);
+
 	// While the plugin's settings are locked, answers a change from the page
 	// with false, says so in 1 debug line by the ini key a_key, or the id of a
 	// number or text field of the plugin's own, and has the page drawn again,
 	// so the row shows the value that stands, in Lock.cpp. True when it
 	// refused. The Set answers ask it before the plugin's hooks, and never for
-	// Log detail or Log files kept.
+	// Log detail, Log files kept or bTraceLogs.
 	[[nodiscard]] bool Refused(const Params& a_params, std::string_view a_key);
 
 	// Greys the plugin's pages but its main page while its settings are

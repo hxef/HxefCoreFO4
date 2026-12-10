@@ -99,7 +99,12 @@ namespace hxef::Movies
 	{
 		const auto* scaleform = F4SE::GetScaleformInterface();
 		if (!scaleform || !scaleform->Register(F4SE::GetPluginName(), MovieLoaded)) {
-			REX::ERROR("Could not add {:s} to Fallout 4's menus, so {:s}'s settings page cannot answer.", Name(), Name());
+			const auto cost = Given().menusCost;
+			if (cost.empty()) {
+				REX::ERROR("Could not add {:s} to Fallout 4's menus, so {:s}'s settings page cannot answer.", Name(), Name());
+			} else {
+				REX::ERROR("Could not add {:s} to Fallout 4's menus, so {:s}.", Name(), cost);
+			}
 		}
 	}
 }

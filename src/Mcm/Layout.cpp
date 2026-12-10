@@ -1,6 +1,7 @@
 #include "Mcm/Bridge.h"
 
 #include "hxef/Flash.h"
+#include "hxef/Log.h"
 #include "hxef/Mcm.h"
 #include "hxef/Settings.h"
 #include "hxef/Trace.h"
@@ -217,9 +218,7 @@ namespace hxef::Mcm
 				missing = "InvalidateData";
 			}
 			if (missing) {
-				if (!g_pagesMissing.exchange(true)) {
-					REX::WARN("MCM's page list has no {:s}, so {:s}'s pages stay listed while {:s} is off.", missing, Name(), Name());
-				}
+				Log::WarnOnce(g_pagesMissing, "MCM's page list has no {:s}, so {:s}'s pages stay listed while {:s} is off.", missing, Name(), Name());
 				return;
 			}
 
@@ -231,8 +230,8 @@ namespace hxef::Mcm
 			}
 			if (moved > 0) {
 				Flash::Call(left, "InvalidateData");
-				Trace::Line("menu", "MCM's left list {:s} {:d} of {:s}'s pages, as its master switch is {:s}", on ? "shows" : "hides", moved, Name(),
-					on ? "on" : "off");
+				Trace::Line("menu", "MCM's left list {:s} {:d} of {:s}'s pages, as {:s} is {:s}", on ? "shows" : "hides", moved, Name(),
+					Settings::MasterSwitch()->key, on ? "on" : "off");
 			}
 		}
 	}
@@ -253,9 +252,7 @@ namespace hxef::Mcm
 		Value entries;
 		Value mode;
 		if (const auto* missing = Missing(list, entries, mode)) {
-			if (!g_missing.exchange(true)) {
-				REX::WARN("MCM's settings list has no {:s}, so {:s}'s page keeps MCM's own layout.", missing, Name());
-			}
+			Log::WarnOnce(g_missing, "MCM's settings list has no {:s}, so {:s}'s page keeps MCM's own layout.", missing, Name());
 			return;
 		}
 
@@ -278,6 +275,9 @@ namespace hxef::Mcm
 				redraw = true;
 			}
 			if (PluginPageWork(entries)) {
+				redraw = true;
+			}
+			if (PresetPageWork(entries)) {
 				redraw = true;
 			}
 			const auto filter = Flash::Number(Flash::Member(list, "filterer"sv), "itemFilter"sv, std::numeric_limits<double>::quiet_NaN());

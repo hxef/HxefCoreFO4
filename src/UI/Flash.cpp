@@ -361,4 +361,18 @@ namespace hxef::Flash
 		}
 		return escaped;
 	}
+
+	Heard Listen(Scaleform::GFx::Movie& a_movie, Scaleform::GFx::FunctionHandler& a_handler, const char* a_event, Value* a_stage)
+	{
+		Value stage;
+		if (!a_movie.GetVariable(&stage, "_root.stage") || !stage.IsObject()) {
+			return Heard::kNoStage;
+		}
+		if (a_stage) {
+			*a_stage = stage;
+		}
+		Value listener;
+		a_movie.CreateFunction(&listener, &a_handler);
+		return stage.Invoke("addEventListener", std::array{ Value(a_event), listener }) ? Heard::kListening : Heard::kRefused;
+	}
 }

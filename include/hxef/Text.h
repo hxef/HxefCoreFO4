@@ -15,7 +15,8 @@
 // by key. 2 key tables: the plugin's, 1 key per line of its
 // publish/Translations/en.ini, and the library's own, 1 per line of
 // lang/en.ini in Hxef Core, which say what is left to other mods and fill a
-// main page. The build writes each table's keys and English from its en.ini,
+// main page. A plugin with presets has a third, the library's lines of the
+// Preset rows in lang/presets/en.ini. The build writes each table's keys and English from its en.ini,
 // see xmake/texts.lua.
 //
 // The player's language comes from sLanguage in their Fallout4.ini. Both
@@ -38,11 +39,14 @@ namespace hxef
 
 namespace hxef::Text
 {
-	// Which en.ini a key is a line of.
+	// Which en.ini a key is a line of: the plugin's, the library's, or the
+	// library's lang/presets, whose lines only a plugin with
+	// Options::presets ships and reads.
 	enum class Table : std::uint8_t
 	{
 		kPlugin,
 		kCore,
+		kPresets,
 	};
 
 	// 1 line of the language files, by its place in its en.ini.
@@ -139,17 +143,35 @@ namespace hxef::Text
 		Key              title;
 	};
 
-	// Defined by the plugin. Every option of its page, in the ini's order, and
+	// Defined by the plugin, optional. Every option of its page, in the ini's order, and
 	// every section title.
 	[[nodiscard]] std::span<const MenuRow> MenuRows();
 	[[nodiscard]] std::span<const Section> MenuSections();
+
+	// A line of the page with no setting behind it, such as the grey line at
+	// the top of a page, by its id in config.json without <name>|. With
+	// tally, the folder of a list file as ListFiles::List names it, its line
+	// is filled with what the last read of that list found, see
+	// ListFiles::Counted.
+	struct PageLine
+	{
+		std::string_view id;
+		Key              line;
+		std::string_view tally{};
+	};
+
+	// Defined by the plugin, optional. Every such line of its pages, such as
+	// { "Containers.line", CONTAINERS_LINE } or
+	// { "Exclude.line", EXCLUDE_LINE, "Exclude" }.
+	[[nodiscard]] std::span<const PageLine> PageLines();
 
 	// What a help line's id adds to its setting's key on the MCM page.
 	inline constexpr std::string_view MENU_HELP = ".help";
 
 	// A line of the MCM page by its id: a setting's key for its name, the key
-	// and MENU_HELP for its help, a section's id for its title. Empty for an id
-	// it does not know. Each row of MenuRows points at its setting and takes
+	// and MENU_HELP for its help, a section's id for its title, a PageLines
+	// id for its line. Empty for an id it does not know. Each row of MenuRows
+	// points at its setting and takes
 	// the key from it. Then the library's own lines of a main page, for an id
 	// the plugin's tables lack: version for "CSFT 1.0.0 on Fallout 4
 	// 1.11.240", Log for the Log title, sLogLevel for the name and help of the
@@ -199,7 +221,7 @@ namespace hxef::Text
 		Key   words;
 	};
 
-	// Defined by the plugin. The names of its pieces shown by a name of their
+	// Defined by the plugin, optional. The names of its pieces shown by a name of their
 	// own, and the phrases a setting's sentence says in place of a piece's
 	// name, after "no effect on" and after "Still changes" or "Still works
 	// for". Either may be empty.
@@ -214,7 +236,7 @@ namespace hxef::Text
 		Key   line;
 	};
 
-	// Defined by the plugin. Empty for none.
+	// Defined by the plugin, optional. Empty for none.
 	[[nodiscard]] std::span<const SideLine> SideLines();
 
 	// The grey lines of the MCM page about a part with pieces off, 1 a cause,

@@ -4,9 +4,13 @@
 
 #include <spdlog/common.h>
 
+#include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <filesystem>
+#include <format>
 #include <string>
+#include <utility>
 
 // The main log, <name>.log, and the trace logs keep the logs of the game
 // starts before, as many as iLogFiles says: 2 files keep <name>.log and
@@ -64,4 +68,21 @@ namespace hxef::Log
 	// Never throws, unlike path::string, which throws on a letter outside the
 	// Windows code page.
 	[[nodiscard]] std::string Shown(const std::filesystem::path& a_path);
+
+	// The milliseconds since a_start, for a line that says how long a piece
+	// of work took. Each caller prints it as it likes.
+	[[nodiscard]] inline double MsSince(std::chrono::steady_clock::time_point a_start)
+	{
+		return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a_start).count();
+	}
+
+	// A warning written only the first time a_said is handed over, so a fault
+	// met at every frame or every load is said once. Any thread.
+	template <class... T>
+	void WarnOnce(std::atomic<bool>& a_said, std::format_string<T...> a_fmt, T&&... a_args)
+	{
+		if (!a_said.exchange(true)) {
+			REX::WARN("{:s}", std::format(a_fmt, std::forward<T>(a_args)...));
+		}
+	}
 }

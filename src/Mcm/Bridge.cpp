@@ -28,7 +28,8 @@
 // answers first, see PluginShows, PluginText and PluginValue, then from the
 // lock, Settings, Text and, through Notes.cpp, what Patch left to other mods.
 // A plugin with text fields or lists answers them through PluginString,
-// PluginSetString and PluginList.
+// PluginSetString and PluginList, and the Preset rows of a plugin with
+// presets are answered from PresetRows.cpp before the plugin's hooks.
 namespace hxef::Mcm
 {
 	namespace
@@ -42,11 +43,6 @@ namespace hxef::Mcm
 		// Log files kept, a whole number of the library's own, see
 		// Settings::iLogFiles.
 		constexpr std::string_view LOG_FILES_ID = "iLogFiles:Log"sv;
-
-		std::string_view Word(bool a_value)
-		{
-			return a_value ? "true"sv : "false"sv;
-		}
 
 		// a_number as a whole number, or nothing for one out of range. Also
 		// nothing for NaN.
@@ -94,7 +90,7 @@ namespace hxef::Mcm
 			auto&      files = Settings::iLogFiles;
 			const auto before = files.GetValue();
 			files.SetValue(*value);
-			Owe(files.section, files.key, std::format("{:d}", before), std::format("{:d}", *value), std::format("{:d}", files.GetValueDefault()));
+			Owe(files.section, files.key, Settings::Word(before), Settings::Word(*value), Settings::Word(files.GetValueDefault()));
 			Answer(a_params, true);
 		}
 	}
@@ -127,8 +123,12 @@ namespace hxef::Mcm
 
 	void GetBool(const Params& a_params, std::string_view a_id)
 	{
-		if (HideOf(a_id)) {
+		if (HideOf(a_id) || IsPresetSwitch(a_id)) {
 			KeepOpenPage(a_params.movie, a_id);
+		}
+		if (const auto shows = PresetShows(a_id)) {
+			Answer(a_params, *shows);
+			return;
 		}
 		if (const auto shows = PluginShows(a_id)) {
 			Answer(a_params, *shows);
@@ -151,6 +151,10 @@ namespace hxef::Mcm
 
 	void GetInt(const Params& a_params, std::string_view a_id)
 	{
+		if (const auto picked = PresetValue(a_id)) {
+			Answer(a_params, *picked);
+			return;
+		}
 		if (const auto own = PluginValue(a_id)) {
 			Answer(a_params, WholeOf(*own).value_or(0));
 			return;
@@ -186,7 +190,9 @@ namespace hxef::Mcm
 
 	// A switch left to another mod stays off while the game runs, see
 	// Patch.h, so the page cannot turn it on. While the settings are locked
-	// no change is taken, see Refused.
+	// no change is taken, see Refused, but of bTraceLogs, which a plugin lists
+	// in EverySwitch for its Bug report logs row: it changes no rule and a bug
+	// report needs it, as Log detail and Log files kept.
 	void SetBool(const Params& a_params, std::string_view a_id)
 	{
 		auto* on = Settings::SwitchById(a_id);
@@ -197,7 +203,7 @@ namespace hxef::Mcm
 			Answer(a_params, false);
 			return;
 		}
-		if (Refused(a_params, on->key)) {
+		if (on != &Settings::bTraceLogs && Refused(a_params, on->key)) {
 			return;
 		}
 		if (Patch::IsYielded(*on)) {
@@ -213,7 +219,7 @@ namespace hxef::Mcm
 		if (on == &Settings::bTraceLogs) {
 			Trace::Switch(value);
 		}
-		Owe(on->section, on->key, Word(before), Word(value), Word(on->GetValueDefault()));
+		Owe(on->section, on->key, Settings::Word(before), Settings::Word(value), Settings::Word(on->GetValueDefault()));
 		if (value != before) {
 			Followed(*on);
 		}
@@ -226,6 +232,9 @@ namespace hxef::Mcm
 	// needs them, and never reach the plugin's hooks.
 	void SetInt(const Params& a_params, std::string_view a_id)
 	{
+		if (SetPreset(a_params, a_id)) {
+			return;
+		}
 		auto* whole = Settings::NumberById<std::int32_t>(a_id);
 		if (!whole && a_id == LOG_FILES_ID) {
 			SetLogFiles(a_params);
@@ -263,7 +272,7 @@ namespace hxef::Mcm
 			const auto value = *sent;
 			const auto before = whole->GetValue();
 			whole->SetValue(value);
-			Owe(whole->section, whole->key, std::format("{:d}", before), std::format("{:d}", value), std::format("{:d}", whole->GetValueDefault()));
+			Owe(whole->section, whole->key, Settings::Word(before), Settings::Word(value), Settings::Word(whole->GetValueDefault()));
 			if (value != before) {
 				Followed(*whole);
 			}
@@ -320,7 +329,7 @@ namespace hxef::Mcm
 
 		const auto before = number->GetValue();
 		number->SetValue(value);
-		Owe(number->section, number->key, std::format("{:g}", before), std::format("{:g}", value), std::format("{:g}", number->GetValueDefault()));
+		Owe(number->section, number->key, Settings::Word(before), Settings::Word(value), Settings::Word(number->GetValueDefault()));
 		if (value != before) {
 			Followed(*number);
 		}
@@ -338,6 +347,8 @@ namespace hxef::Mcm
 			text = std::move(*note);
 		} else if (auto button = ButtonText(a_id)) {
 			text = std::move(*button);
+		} else if (auto preset = PresetText(a_id)) {
+			text = std::move(*preset);
 		} else if (auto own = PluginText(a_id)) {
 			text = std::move(*own);
 		} else if (auto lock = LockText(a_id)) {
@@ -360,7 +371,8 @@ namespace hxef::Mcm
 	// opened with.
 	void GetString(const Params& a_params, std::string_view a_id)
 	{
-		const auto text = PluginString(a_id);
+		auto text = PresetString(a_id);
+		text = text ? text : PluginString(a_id);
 		if (!text) {
 			Unknown(a_id);
 		}
@@ -371,7 +383,8 @@ namespace hxef::Mcm
 	// refused before the plugin sees it, see Refused.
 	void SetString(const Params& a_params, std::string_view a_id)
 	{
-		const auto known = PluginString(a_id).has_value();
+		const auto preset = PresetString(a_id).has_value();
+		const auto known = preset || PluginString(a_id).has_value();
 		if (!known) {
 			Unknown(a_id);
 		}
@@ -382,7 +395,8 @@ namespace hxef::Mcm
 		if (Refused(a_params, a_id)) {
 			return;
 		}
-		Answer(a_params, PluginSetString(a_id, a_params.args[2].GetString()).value_or(false));
+		const auto* typed = a_params.args[2].GetString();
+		Answer(a_params, (preset ? SetPresetString(a_id, typed) : PluginSetString(a_id, typed)).value_or(false));
 	}
 
 	// MCM draws each entry as plain text and shrinks a long one to fit its
@@ -393,7 +407,8 @@ namespace hxef::Mcm
 			return;
 		}
 		a_params.movie->CreateArray(a_params.retVal);
-		const auto entries = PluginList(a_id);
+		auto entries = PresetList(a_id);
+		entries = entries ? entries : PluginList(a_id);
 		if (!entries) {
 			Unknown(std::format("{:s}|{:s}", Name(), a_id));
 			return;

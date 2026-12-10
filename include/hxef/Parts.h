@@ -140,11 +140,31 @@ namespace hxef
 		return a_piece != NO_PIECE && RowOfPiece(a_piece).part == NO_PART;
 	}
 
-	// Defined by the plugin. The pieces a place is now, by the name the place
+	// Defined by the plugin, optional. The pieces a place is now, by the name the place
 	// is patched with, "pause menu save". None for a place that only feeds the
 	// trace logs, and none for a place whose loss alone changes nothing a
 	// player sees.
 	[[nodiscard]] std::span<const Piece> PiecesAt(std::string_view a_what);
+
+	// One place by the name it is patched with, the pieces it is, and when
+	// they count as off with it. A plugin's table of these answers its
+	// PiecesAt through PiecesIn:
+	//
+	//     constexpr hxef::PlaceRow PLACES[]{ { "pause menu save", { kPauseMenu } } };
+	//
+	// A place that only feeds the trace logs has no row.
+	struct PlaceRow
+	{
+		using Counts = bool (*)();
+
+		std::string_view     what;
+		std::array<Piece, 2> pieces{};  // NO_PIECE fills the rest
+		Counts               counts{};  // the pieces count only while this answers true, nullptr for always
+	};
+
+	// The pieces of the place a_what in a_rows, none for a place with no row
+	// or whose counts answers false now.
+	[[nodiscard]] std::span<const Piece> PiecesIn(std::span<const PlaceRow> a_rows, std::string_view a_what);
 
 	// Whether a_piece is a piece of a_part the page names.
 	[[nodiscard]] inline bool ShownIn(Piece a_piece, Part a_part)
@@ -179,6 +199,31 @@ namespace hxef
 			}
 			if (count != (row.shown == Shown::kName ? 1 : 0)) {
 				return false;
+			}
+		}
+		return true;
+	}
+
+	// Whether every place of a_rows has 1 row, each of its pieces belongs to
+	// a part of a_pieces, the plugin's PieceRows, NO_PIECE only fills the end
+	// and no piece comes twice, for a static_assert on the plugin's table.
+	[[nodiscard]] consteval bool PlacesOnce(std::span<const PlaceRow> a_rows, std::span<const PieceRow> a_pieces)
+	{
+		for (std::size_t i = 0; i < a_rows.size(); i++) {
+			const auto& pieces = a_rows[i].pieces;
+			for (const auto piece : pieces) {
+				const auto row = static_cast<std::size_t>(piece);
+				if (piece != NO_PIECE && (row >= a_pieces.size() || a_pieces[row].part == NO_PART)) {
+					return false;
+				}
+			}
+			if ((pieces[0] == NO_PIECE && pieces[1] != NO_PIECE) || (pieces[1] != NO_PIECE && pieces[1] == pieces[0])) {
+				return false;
+			}
+			for (std::size_t j = 0; j < i; j++) {
+				if (a_rows[j].what == a_rows[i].what) {
+					return false;
+				}
 			}
 		}
 		return true;
@@ -250,7 +295,7 @@ namespace hxef
 		Piece                  always{};  // NO_PIECE for none
 	};
 
-	// Defined by the plugin. Every setting that works through a part, in the
+	// Defined by the plugin, optional. Every setting that works through a part, in the
 	// ini's order.
 	[[nodiscard]] std::span<const SettingLink> SettingLinks();
 

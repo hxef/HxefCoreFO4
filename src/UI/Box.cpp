@@ -205,7 +205,7 @@ namespace hxef::Box
 	void Callback::operator()(std::uint8_t a_button)
 	{
 		if (const auto asked = Find(this)) {
-			Trace::Line("menu", "{:s}'s box {:d} is answered by button {:d} of {:d}", Name(), asked->number, a_button, asked->last + 1);
+			Trace::Line("menu", "{:s}'s box {:d} is answered by row {:d} of {:d}", Name(), asked->number, a_button, asked->last + 1);
 		}
 		Answer(a_button);
 	}

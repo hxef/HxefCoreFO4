@@ -1,5 +1,6 @@
 #include "hxef/Plugin.h"
 
+#include "hxef/Events.h"
 #include "hxef/Feature.h"
 #include "hxef/Log.h"
 #include "hxef/Movies.h"
@@ -11,7 +12,9 @@
 
 #include <spdlog/details/os.h>
 
+#include <algorithm>
 #include <atomic>
+#include <cstddef>
 #include <ctime>
 #include <format>
 #include <ranges>
@@ -42,18 +45,6 @@ namespace hxef
 			const auto  tm = spdlog::details::os::localtime(static_cast<std::time_t>(nt->fileHeader.timeDateStamp));
 			return std::format("{:04d}-{:02d}-{:02d} {:02d}:{:02d}:{:02d}", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
 				tm.tm_hour, tm.tm_min, tm.tm_sec);
-		}
-
-		// The name of the save about to load, as F4SE hands it over with its
-		// length.
-		std::string_view SaveName(const F4SE::MessagingInterface::Message& a_msg)
-		{
-			const auto* name = static_cast<const char*>(a_msg.data);
-			if (!name) {
-				return "an unnamed save"sv;
-			}
-			const std::string_view text{ name, a_msg.dataLen };
-			return text.substr(0, text.find('\0'));
 		}
 
 		// -------------------------------------------------------------------
@@ -116,13 +107,11 @@ namespace hxef
 			RE::BSEventNotifyControl ProcessEvent(const RE::MenuOpenCloseEvent& a_event, RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override
 			{
 				if (a_event.opening && a_event.menuName == RE::MainMenu::MENU_NAME) {
-					if (const auto* tasks = F4SE::GetTaskInterface()) {
-						tasks->AddTask([] {
-							REX::INFO("The main menu has opened.");
-							Trace::Mark("MAINMENU", "the main menu has opened");
-							OnMainMenu();
-						});
-					}
+					Events::Later([] {
+						REX::INFO("The main menu has opened.");
+						Trace::Mark("MAINMENU", "the main menu has opened");
+						OnMainMenu();
+					});
 				}
 				return RE::BSEventNotifyControl::kContinue;
 			}
@@ -132,12 +121,7 @@ namespace hxef
 		// load only.
 		void WatchMainMenu()
 		{
-			static MainMenuSink sink;
-			static bool         registered = false;
-			if (auto* ui = RE::UI::GetSingleton(); ui && !registered) {
-				ui->RegisterSink<RE::MenuOpenCloseEvent>(&sink);
-				registered = true;
-			}
+			Events::WatchOnce<MainMenuSink>(RE::UI::GetSingleton());
 		}
 
 		// -------------------------------------------------------------------
@@ -282,6 +266,23 @@ namespace hxef
 	std::string_view Name()
 	{
 		return g_options.name ? std::string_view{ g_options.name } : std::string_view{};
+	}
+
+	std::string PluginVersion()
+	{
+		const auto version = F4SE::GetPluginVersion();
+		return std::format("{:d}.{:d}.{:d}", version.major(), version.minor(), version.patch());
+	}
+
+	// No save name is longer than a Windows path, 260.
+	std::string_view SaveName(const F4SE::MessagingInterface::Message& a_msg)
+	{
+		const auto* name = static_cast<const char*>(a_msg.data);
+		if (!name) {
+			return "an unnamed save"sv;
+		}
+		const std::string_view text{ name, std::min<std::size_t>(a_msg.dataLen, 260) };
+		return text.substr(0, text.find('\0'));
 	}
 
 	bool Run(const F4SE::LoadInterface* a_f4se, const Options& a_options)

@@ -77,5 +77,16 @@ target("hxefcore")
             sources = path.join(target:scriptdir(), "src"),
             owner = "Hxef Core",
         })
+        -- The Preset rows' keys, hxef/PresetKeys.h, from lang/presets/en.ini.
+        -- A plugin with presets joins those files too, see texts.join.
+        texts.build(target:autogendir(), {
+            folder = path.join(target:scriptdir(), "lang", "presets"),
+            header = "hxef/PresetKeys.h",
+            namespace = "hxef::Text",
+            table = "kPresets",
+            prefix = "PRESETS_",
+            sources = path.join(target:scriptdir(), "src"),
+            owner = "Hxef Core",
+        })
     end)
 target_end()

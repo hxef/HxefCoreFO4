@@ -8,7 +8,9 @@
 -- translations, and xmake release stops on any. The plugin ships neither
 -- folder as it is: join writes 1 file per language holding the plugin's lines
 -- and the library's, and src/Text/Translations.cpp reads that file in the
--- game by the same rules, line by line.
+-- game by the same rules, line by line. join_config and join_ini at the end
+-- write the library's own rows of the MCM page and lines of the ini into the
+-- config.json and the ini a plugin ships, where its files mark them.
 --
 -- a_conf, as both xmake.lua files hand it:
 --   folder     the folder of en.ini, absolute
@@ -20,6 +22,10 @@
 --   owner      what the English is compiled into, "CSFT.dll"
 --   check      optional, the plugin's own check of its English, run after the
 --              library's, see unused
+--   presets    optional, for a plugin with Options::presets: { prefix =
+--              "CSFT_", folder = its publish/MCM_Presets, absolute }, so the
+--              lines the library finds by name count as used and each
+--              shipped preset's description is checked, see presets_unused
 
 -- The 2 numbers [Layout] may set, and their bounds. Fit.cpp's own note says
 -- why a grey row stops at 20 lines.
@@ -263,12 +269,80 @@ local function faults(a_folder, a_english)
     return out
 end
 
+-- The sDescription under [Presets] of a preset's file, or nil.
+local function description(a_file)
+    local section = ""
+    for line in (io.readfile(a_file, { encoding = "binary" }) .. "\n"):gmatch("(.-)\r?\n") do
+        line = trimmed(line)
+        local heading = line:match("^%[([^%]]*)%]")
+        if heading then
+            section = trimmed(heading):lower()
+        elseif section == "presets" then
+            local key, value = line:match("^([^=;#]+)=(.*)$")
+            if key and trimmed(key):lower() == "sdescription" then
+                return trimmed(value)
+            end
+        end
+    end
+    return nil
+end
+
+-- For a plugin with presets: the keys of a_english the library finds by
+-- name, PRESET_HELP, PRESET_ABOUT_DEFAULT and the PRESET_ABOUT_ line of each
+-- shipped preset by its file name without the prefix,
+-- PRESET_ABOUT_SUPPLY_LINES for CSFT_Supply_Lines.ini, which shows
+-- translated only while the file's sDescription is that line's English.
+-- Gives back the warnings and the keys it accounts for, key = true. Each
+-- warning lets the build and the release go on.
+local function presets_unused(a_english, a_conf)
+    local presets = a_conf.presets
+    local folder = shown(a_conf.folder)
+    local known = { PRESET_HELP = true, PRESET_ABOUT_DEFAULT = true }
+    local lines = {}
+    for _, line in ipairs(a_english) do
+        lines[line.key] = line
+    end
+    local out = {}
+    for _, key in ipairs({ "PRESET_HELP", "PRESET_ABOUT_DEFAULT" }) do
+        if not lines[key] then
+            table.insert(out, string.format("%s/en.ini has no line %s, which the Preset rows show", folder, key))
+        end
+    end
+    local files = os.files(path.join(presets.folder, "*.ini"))
+    table.sort(files)
+    for _, file in ipairs(files) do
+        local stem = path.basename(file)
+        if stem:sub(1, #presets.prefix) == presets.prefix and #stem > #presets.prefix then
+            stem = stem:sub(#presets.prefix + 1)
+        end
+        local key = "PRESET_ABOUT_" .. stem:upper()
+        local name = shown(file)
+        known[key] = true
+        local line = lines[key]
+        if not line then
+            table.insert(out, string.format("%s has no line %s in %s/en.ini, so its description shows untranslated", name, key, folder))
+        elseif description(file) ~= line.text then
+            table.insert(out, string.format("%s's sDescription is not the English of %s, line %d of %s/en.ini, so it shows untranslated", name,
+                key, line.number, folder))
+        end
+    end
+    for _, line in ipairs(a_english) do
+        if line.key:find("^PRESET_ABOUT_") and not known[line.key] then
+            table.insert(out, string.format("%s/en.ini line %d: %s is the line of no preset in %s", folder, line.number, line.key, shown(presets.folder)))
+            known[line.key] = true
+        end
+    end
+    return out, known
+end
+
 -- The keys of en.ini that no file under a_conf.sources names, so a line
 -- nobody shows, then the faults of the plugin's own check. a_conf.check, when
 -- the plugin gives one, is handed the lines of en.ini, each { key, text,
 -- number }, and those of them no file names. It gives back a list of its own
 -- faults and a table of the keys it accounts for, key = true, such as a line
--- found by a file name of the plugin's, which then get no fault here.
+-- found by a file name of the plugin's, which then get no fault here. A
+-- plugin with presets has the lines presets_unused accounts for checked
+-- there first.
 local function unused(a_english, a_conf)
     local words = {}
     for _, file in ipairs(os.files(path.join(a_conf.sources, "**"))) do
@@ -288,6 +362,13 @@ local function unused(a_english, a_conf)
         own, known = a_conf.check(a_english, unnamed)
         own = own or {}
         known = known or {}
+    end
+    if a_conf.presets then
+        local warned, found = presets_unused(a_english, a_conf)
+        table.join2(own, warned)
+        for key in pairs(found) do
+            known[key] = true
+        end
     end
     local out = {}
     for _, line in ipairs(unnamed) do
@@ -392,28 +473,37 @@ end
 
 -- The language files a plugin ships, 1 per file of a_conf.folder, written
 -- into a_dir: the plugin's file as it is, then the library's lines of the
--- same code without the library's header, so a player finds 1 file per
--- language. A code only the library has ships nothing, and a code the library
--- lacks ships the plugin's lines alone. Stops when both en.ini files have a
--- key, since the game takes such a key for the plugin's only. Returns the
--- files written.
+-- same code without the library's header, then for a plugin with presets
+-- the library's lines of the Preset rows the same way, so a player finds 1
+-- file per language. A code only the library has ships nothing, and a code
+-- the library lacks ships the plugin's lines alone. Stops when 2 en.ini files
+-- have a key, since the game takes such a key for the plugin's only. Returns
+-- the files written.
 -- a_conf:
 --   folder   the plugin's folder of en.ini, absolute
 --   library  Hxef Core's lang folder, absolute
+--   presets  optional, true for a plugin with Options::presets, so
+--            library/presets is joined too
 function join(a_dir, a_conf)
+    local libraries = { a_conf.library }
+    if a_conf.presets then
+        table.insert(libraries, path.join(a_conf.library, "presets"))
+    end
     local own = {}
     for _, line in ipairs(parse(path.join(a_conf.folder, "en.ini"), a_conf.folder).lines) do
         own[line.key] = true
     end
-    local shared = {}
-    for _, line in ipairs(parse(path.join(a_conf.library, "en.ini"), a_conf.library).lines) do
-        if own[line.key] then
-            table.insert(shared, line.key)
+    for _, library in ipairs(libraries) do
+        local shared = {}
+        for _, line in ipairs(parse(path.join(library, "en.ini"), library).lines) do
+            if own[line.key] then
+                table.insert(shared, line.key)
+            end
         end
-    end
-    if #shared > 0 then
-        raise("%s/en.ini and %s/en.ini both have %s, and a key may be in only 1 of them", shown(a_conf.folder), shown(a_conf.library),
-            table.concat(shared, ", "))
+        if #shared > 0 then
+            raise("%s/en.ini and %s/en.ini both have %s, and a key may be in only 1 of them", shown(a_conf.folder), shown(library),
+                table.concat(shared, ", "))
+        end
     end
 
     os.mkdir(a_dir)
@@ -421,11 +511,13 @@ function join(a_dir, a_conf)
     for _, file in ipairs(os.files(path.join(a_conf.folder, "*.ini"))) do
         local name = path.filename(file)
         local text = io.readfile(file, { encoding = "binary" })
-        local library = path.join(a_conf.library, name)
-        if os.isfile(library) then
-            -- The library's lines take the plugin file's line ends.
-            local line_break = text:find("\r\n", 1, true) and "\r\n" or "\n"
-            text = text:gsub("[\r\n]+$", "") .. line_break .. line_break .. body(io.readfile(library, { encoding = "binary" }), line_break)
+        for _, folder in ipairs(libraries) do
+            local library = path.join(folder, name)
+            if os.isfile(library) then
+                -- The library's lines take the plugin file's line ends.
+                local line_break = text:find("\r\n", 1, true) and "\r\n" or "\n"
+                text = text:gsub("[\r\n]+$", "") .. line_break .. line_break .. body(io.readfile(library, { encoding = "binary" }), line_break)
+            end
         end
         -- Written only when it changes, so the deploy copies the same bytes.
         local dest = path.join(a_dir, name)
@@ -435,4 +527,245 @@ function join(a_dir, a_conf)
         table.insert(written, dest)
     end
     return written
+end
+
+-- -------------------------------------------------------------------
+-- The library's own rows of the MCM page and lines of the ini
+-- -------------------------------------------------------------------
+
+-- The rows of a plugin's main page that the library answers, by the name a
+-- marker gives them. {name} is the plugin's short name, config.json's
+-- modName, and {plugin} the name F4SE knows it by. The numbers after the
+-- marker's name fill {1} and {2}: the note's group, and the lock's groups
+-- while unlocked and while locked. A row's second line onward is indented 2
+-- more than the marker.
+local ROWS = {
+    version = {
+        '{ "type": "text", "text": "{name}|version", "textFromFormName": true }',
+    },
+    note = {
+        '{ "id": "parts:Note", "type": "hiddenSwitcher", "groupControl": {1},',
+        '  "valueOptions": { "sourceType": "ModSettingBool" } },',
+        '{ "type": "text", "html": true, "noTint": true, "groupCondition": {1},',
+        '  "text": "{name}|parts.note", "textFromFormName": true,',
+        '  "help": "{name}|parts.help", "helpFromFormName": true }',
+    },
+    lockswitches = {
+        '{ "id": "LockSettings:Open", "type": "hiddenSwitcher", "groupControl": {1},',
+        '  "valueOptions": { "sourceType": "ModSettingBool" } },',
+        '{ "id": "LockSettings:Shut", "type": "hiddenSwitcher", "groupControl": {2},',
+        '  "valueOptions": { "sourceType": "ModSettingBool" } }',
+    },
+    lock = {
+        '{ "type": "button", "groupCondition": {1},',
+        '  "text": "{name}|LockSettings", "textFromFormName": true,',
+        '  "help": "{name}|LockSettings.help", "helpFromFormName": true,',
+        '  "action": { "type": "CallExternalFunction", "plugin": "{plugin}", "function": "LockSettings", "params": [] } },',
+        '{ "type": "text", "html": true, "noTint": true, "groupCondition": {2},',
+        '  "text": "{name}|LockSettings.line", "textFromFormName": true }',
+    },
+    log = {
+        '{ "type": "section", "text": "{name}|Log", "textFromFormName": true },',
+        '{ "id": "iLogLevel:Log", "type": "stepper",',
+        '  "text": "{name}|sLogLevel", "textFromFormName": true,',
+        '  "help": "{name}|sLogLevel.help", "helpFromFormName": true,',
+        '  "valueOptions": { "options": ["trace", "debug", "info", "warning", "error"], "sourceType": "ModSettingInt" } },',
+        '{ "id": "iLogFiles:Log", "type": "slider",',
+        '  "text": "{name}|iLogFiles", "textFromFormName": true,',
+        '  "help": "{name}|iLogFiles.help", "helpFromFormName": true,',
+        '  "valueOptions": { "min": 1, "max": 10, "step": 1, "sourceType": "ModSettingInt" } }',
+    },
+    -- The Preset rows, for a plugin with Options::presets, see
+    -- presets_fills for {shown}, {changes}, {own} and {about}.
+    presets = {
+        '{ "type": "section", "text": "{name}|Presets", "textFromFormName": true{shown} },',
+        '{ "id": "iPreset:Presets", "type": "dropdown"{shown}, "refreshMenu": true,',
+        '  "text": "{name}|iPreset", "textFromFormName": true,',
+        '  "help": "{name}|iPreset.help", "helpFromFormName": true,',
+        '  "valueOptions": { "listFromForm": "{name}|presets", "sourceType": "ModSettingInt" } },',
+        '{ "id": "changes:Presets", "type": "hiddenSwitcher", "groupControl": {1},',
+        '  "valueOptions": { "sourceType": "ModSettingBool" } },',
+        '{ "id": "own:Presets", "type": "hiddenSwitcher", "groupControl": {2},',
+        '  "valueOptions": { "sourceType": "ModSettingBool" } },',
+        '{ "id": "about:Presets", "type": "hiddenSwitcher", "groupControl": {3},',
+        '  "valueOptions": { "sourceType": "ModSettingBool" } },',
+        '{ "id": "preset.about", "type": "text", "html": true, "noTint": true{about},',
+        '  "text": "{name}|preset.about", "textFromFormName": true },',
+        '{ "id": "sDescribePreset:Presets", "type": "textinput"{own}, "refreshMenu": true,',
+        '  "text": "{name}|sDescribePreset", "textFromFormName": true,',
+        '  "help": "{name}|sDescribePreset.help", "helpFromFormName": true,',
+        '  "valueOptions": { "sourceType": "ModSettingString" } },',
+        '{ "type": "button"{changes},',
+        '  "text": "{name}|ResetPreset", "textFromFormName": true,',
+        '  "help": "{name}|ResetPreset.help", "helpFromFormName": true,',
+        '  "action": { "type": "CallExternalFunction", "plugin": "{plugin}", "function": "ResetPreset", "params": [] } },',
+        '{ "type": "button"{own},',
+        '  "text": "{name}|DeletePreset", "textFromFormName": true,',
+        '  "help": "{name}|DeletePreset.help", "helpFromFormName": true,',
+        '  "action": { "type": "CallExternalFunction", "plugin": "{plugin}", "function": "DeletePreset", "params": [] } },',
+        '{ "id": "sSavePreset:Presets", "type": "textinput"{shown}, "refreshMenu": true,',
+        '  "text": "{name}|sSavePreset", "textFromFormName": true,',
+        '  "help": "{name}|sSavePreset.help", "helpFromFormName": true,',
+        '  "valueOptions": { "sourceType": "ModSettingString" } }',
+    },
+    -- log with Bug report logs, for a plugin whose EverySwitch lists
+    -- bTraceLogs.
+    logtraces = {
+        '{ "type": "section", "text": "{name}|Log", "textFromFormName": true },',
+        '{ "id": "iLogLevel:Log", "type": "stepper",',
+        '  "text": "{name}|sLogLevel", "textFromFormName": true,',
+        '  "help": "{name}|sLogLevel.help", "helpFromFormName": true,',
+        '  "valueOptions": { "options": ["trace", "debug", "info", "warning", "error"], "sourceType": "ModSettingInt" } },',
+        '{ "id": "bTraceLogs:Log", "type": "switcher",',
+        '  "text": "{name}|bTraceLogs", "textFromFormName": true,',
+        '  "help": "{name}|bTraceLogs.help", "helpFromFormName": true,',
+        '  "valueOptions": { "sourceType": "ModSettingBool" } },',
+        '{ "id": "iLogFiles:Log", "type": "slider",',
+        '  "text": "{name}|iLogFiles", "textFromFormName": true,',
+        '  "help": "{name}|iLogFiles.help", "helpFromFormName": true,',
+        '  "valueOptions": { "min": 1, "max": 10, "step": 1, "sourceType": "ModSettingInt" } }',
+    },
+}
+
+-- The ini lines the library makes, each as its key with the value the plugin
+-- ships, see include/hxef/Settings.h. bLockSettings is the lock most plugins
+-- name, see LockSwitch there.
+local INI = {
+    sLogLevel = "sLogLevel=info",
+    bTraceLogs = "bTraceLogs=false",
+    iLogFiles = "iLogFiles=2",
+    bLockSettings = "bLockSettings=0",
+}
+
+-- The group conditions of the Preset rows from a marker's numbers: the
+-- groups of its 3 hidden switches, then every group the rows show under,
+-- such as the master switch's and LockSettings:Open's, none for rows that
+-- always show. {shown} is the condition of the rows that show whenever the
+-- block does, and {changes}, {own} and {about} add the group of 1 hidden
+-- switch to it, each written as config.json's ', "groupCondition": ...'.
+local function presets_fills(a_words, a_fault)
+    local groups = {}
+    for i = 2, #a_words do
+        if not a_words[i]:match("^%d+$") then
+            a_fault(string.format("presets takes group numbers, and %s is none", a_words[i]))
+        end
+        table.insert(groups, a_words[i])
+    end
+    if #groups < 3 then
+        a_fault("presets needs the groups of its 3 hidden switches, changes, own and about, then those the rows show under")
+    end
+    local shown = table.slice(groups, 4)
+    local function condition(a_groups)
+        if #a_groups == 0 then
+            return ""
+        elseif #a_groups == 1 then
+            return ', "groupCondition": ' .. a_groups[1]
+        end
+        return ', "groupCondition": { "AND": [' .. table.concat(a_groups, ", ") .. "] }"
+    end
+    local function with(a_group)
+        local all = table.copy(shown)
+        table.insert(all, a_group)
+        return condition(all)
+    end
+    return { shown = condition(shown), changes = with(groups[1]), own = with(groups[2]), about = with(groups[3]) }
+end
+
+-- a_text with each marker line replaced through a_with, which is handed the
+-- marker's indentation, its words after @hxef and whether a comma follows
+-- them, and gives the lines. A marker is a line of its own, "@hxef note 19,".
+local function markers(a_text, a_file, a_with)
+    local line_break = a_text:find("\r\n", 1, true) and "\r\n" or "\n"
+    local out = {}
+    local at = 0
+    for line in (a_text .. "\n"):gmatch("(.-)\r?\n") do
+        at = at + 1
+        local indent, rest = line:match("^(%s*)@hxef%s+(.-)%s*$")
+        if indent then
+            local comma = rest:sub(-1) == ","
+            local words = {}
+            for word in (comma and rest:sub(1, -2) or rest):gmatch("%S+") do
+                table.insert(words, word)
+            end
+            for _, made in ipairs(a_with(indent, words, comma, function (a_why)
+                raise("%s line %d: %s", path.filename(a_file), at, a_why)
+            end)) do
+                table.insert(out, made)
+            end
+        else
+            table.insert(out, line)
+        end
+    end
+    -- The split above adds 1 empty line at the end, which the file's own
+    -- last line break makes again.
+    table.remove(out)
+    return table.concat(out, line_break) .. line_break
+end
+
+-- Writes a_text into a_dest only when it changes, so a deploy copies the same
+-- bytes.
+local function written(a_dest, a_text)
+    os.mkdir(path.directory(a_dest))
+    if not os.isfile(a_dest) or io.readfile(a_dest, { encoding = "binary" }) ~= a_text then
+        io.writefile(a_dest, a_text, { encoding = "binary" })
+    end
+    return a_dest
+end
+
+-- The MCM page a plugin ships, written into a_dest from its own a_file with
+-- the library's rows in place of each marker line: "@hxef version",
+-- "@hxef note <group>", "@hxef lockswitches <open group> <shut group>",
+-- "@hxef lock <open group> <shut group>", "@hxef log", "@hxef logtraces" or
+-- "@hxef presets <changes group> <own group> <about group> <shown groups>",
+-- the shown groups 0 or more, see presets_fills.
+-- A comma after the marker follows the last row. Stops on an unknown marker
+-- or a missing group. Returns a_dest.
+-- a_conf:
+--   name    the plugin's short name, config.json's modName, "CSFT"
+--   plugin  the name F4SE knows the plugin by, "Conditional Saving and Fast Travel"
+function join_config(a_file, a_dest, a_conf)
+    local text = markers(io.readfile(a_file, { encoding = "binary" }), a_file, function (a_indent, a_words, a_comma, a_fault)
+        local rows = ROWS[a_words[1] or ""]
+        if not rows then
+            a_fault(string.format("\"%s\" is no block of the library's rows", a_words[1] or ""))
+        end
+        local fills = { name = a_conf.name, plugin = a_conf.plugin }
+        if a_words[1] == "presets" then
+            for slot, fill in pairs(presets_fills(a_words, a_fault)) do
+                fills[slot] = fill
+            end
+        end
+        local made = {}
+        for i, row in ipairs(rows) do
+            local line = a_indent .. row:gsub("{(%w+)}", function (a_slot)
+                local fill = fills[a_slot] or a_words[(tonumber(a_slot) or 0) + 1]
+                if not fill then
+                    a_fault(string.format("%s needs a number %s after its name", a_words[1], a_slot))
+                end
+                return fill
+            end)
+            if i == #rows and a_comma then
+                line = line .. ","
+            end
+            table.insert(made, line)
+        end
+        return made
+    end)
+    return written(a_dest, text)
+end
+
+-- The ini a plugin ships, written into a_dest from its own a_file with the
+-- library's line in place of each marker line, "@hxef iLogFiles", so its
+-- key and the value the library makes stay in step. The plugin writes the
+-- section and the comment above each. Stops on a key the library does not
+-- make. Returns a_dest.
+function join_ini(a_file, a_dest)
+    local text = markers(io.readfile(a_file, { encoding = "binary" }), a_file, function (a_indent, a_words, a_comma, a_fault)
+        local line = INI[a_words[1] or ""]
+        if not line or a_comma or #a_words ~= 1 then
+            a_fault(string.format("\"%s\" is no ini line of the library's", table.concat(a_words, " ")))
+        end
+        return { a_indent .. line }
+    end)
+    return written(a_dest, text)
 end

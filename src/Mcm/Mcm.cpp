@@ -1,8 +1,12 @@
 #include "hxef/Mcm.h"
 
 #include "Mcm/Bridge.h"
+#include "hxef/Events.h"
 #include "hxef/Flash.h"
+#include "hxef/Log.h"
 #include "hxef/Movies.h"
+#include "hxef/Patch/Patch.h"
+#include "hxef/Presets.h"
 #include "hxef/Settings.h"
 #include "hxef/Trace.h"
 
@@ -19,7 +23,9 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <span>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace hxef::Mcm
@@ -27,7 +33,6 @@ namespace hxef::Mcm
 	namespace
 	{
 		using Scaleform::GFx::Value;
-		using Clock = std::chrono::steady_clock;
 
 		// How long a change stands before it is written and logged, so a
 		// dragged slider is 1 write and 1 change line, not 1 for each step it
@@ -40,19 +45,20 @@ namespace hxef::Mcm
 
 		struct Change
 		{
-			std::string section;
-			std::string key;
-			std::string before;
-			std::string now;
-			std::string fallback;  // the value at which the key's line goes from the file
+			std::string           section;
+			std::string           key;
+			std::string           before;
+			std::string           now;
+			std::string           fallback;  // the value at which the key's line goes from the file
+			std::filesystem::path file;      // for a plugin with presets, the custom ini or the picked preset's, see Presets::Target
 		};
 
 		// Noted by the page and taken by the frame listener.
 		std::mutex          g_owedLock;
 		std::vector<Change> g_owed;
 
-		// When the last change still owed was made, 0 when none is.
-		std::atomic<Clock::rep> g_changedAt{ 0 };
+		// When the last change still owed was made, never when none is.
+		Events::Stamp g_changedAt;
 
 		// Held while owed changes are written, so a WriteOwed waits for a
 		// write the frame listener began and never lands before it.
@@ -64,14 +70,15 @@ namespace hxef::Mcm
 
 		bool Due()
 		{
-			const auto at = g_changedAt.load();
-			return at != 0 && Clock::now() - Clock::time_point{ Clock::duration{ at } } >= WAIT;
+			const auto since = g_changedAt.Since();
+			return since && *since >= WAIT;
 		}
 
 		// Writes every change owed into the custom ini, or where
-		// PluginDestination says, and logs a line for each, then the Settings
-		// line, and the summary when a change made it read differently.
-		// Returns how many it wrote.
+		// PluginDestination says, or for a plugin with presets into the file
+		// the pick gave it as it was made, and logs a line for each, then the
+		// Settings line, and the summary when a change made it read
+		// differently. Returns how many it wrote.
 		std::size_t Write()
 		{
 			const std::scoped_lock w{ g_writeLock };
@@ -79,17 +86,34 @@ namespace hxef::Mcm
 			{
 				const std::scoped_lock l{ g_owedLock };
 				owed.swap(g_owed);
-				g_changedAt.store(0);
+				g_changedAt.Forget();
 			}
 
 			std::size_t written = 0;
-			for (const auto& [section, key, before, now, fallback] : owed) {
+			for (const auto& [section, key, before, now, fallback, presetFile] : owed) {
 				// Changed and changed back.
 				if (before == now) {
 					continue;
 				}
 				written++;
 				Settings::LogChange(key, before, now, "from the MCM page");
+				// Back at the fallback, the key's line goes, so each file holds
+				// only what the player changed. A preset's file that is not
+				// there yet starts from Presets::NewText, and a first change
+				// or the last one undone adds or takes away the pick's
+				// (Custom), so the page draws again.
+				if (Given().presets) {
+					const auto saved = now == fallback ?
+					                       Settings::Drop(section, key, presetFile, Presets::NewText(presetFile, true), Presets::Stands(presetFile)) :
+					                       Settings::Keep(section, key, now, presetFile, Presets::NewText(presetFile));
+					if (!saved) {
+						REX::WARN("{:s} stays {:s} only until the game restarts.", key, now);
+					}
+					if (Presets::Wrote(presetFile) || PluginWrote(presetFile)) {
+						g_refresh.store(true);
+					}
+					continue;
+				}
 				// Back at the fallback, the key's line goes, so the file holds
 				// only what the player changed. A file of the plugin's own that
 				// is not there yet starts from what the plugin says.
@@ -168,11 +192,11 @@ namespace hxef::Mcm
 		static_assert(std::size(MEMBERS) == std::to_underlying(Member::kTotal));
 
 		// How many of MEMBERS Wrap moves: every one for a plugin with text
-		// fields or lists of its own, else the 7 before GetModSettingString,
-		// so MCM keeps its own 3 for every row.
+		// fields or lists of its own or with presets, else the 7 before
+		// GetModSettingString, so MCM keeps its own 3 for every row.
 		std::uint32_t WrapCount()
 		{
-			return Given().mcmTexts ? std::to_underlying(Member::kTotal) : std::to_underlying(Member::kGetModSettingString);
+			return Given().mcmTexts || Given().presets ? std::to_underlying(Member::kTotal) : std::to_underlying(Member::kGetModSettingString);
 		}
 
 		// Where Wrap keeps MCM's own function, or the one another plugin of
@@ -307,8 +331,8 @@ namespace hxef::Mcm
 				}
 				Value bridge;
 				a_movie.CreateFunction(&bridge, &g_bridge, reinterpret_cast<void*>(static_cast<std::uintptr_t>(i)));
-				if ((!a_mcm.SetMember(moved, original) || !a_mcm.SetMember(name, bridge)) && !g_warned.exchange(true)) {
-					REX::WARN("MCM's {:s} could not be wrapped, so {:s}'s page cannot use it.", name, Name());
+				if (!a_mcm.SetMember(moved, original) || !a_mcm.SetMember(name, bridge)) {
+					Log::WarnOnce(g_warned, "MCM's {:s} could not be wrapped, so {:s}'s page cannot use it.", name, Name());
 				}
 			}
 			return true;
@@ -365,16 +389,25 @@ namespace hxef::Mcm
 		FrameListener g_frameListener;
 	}
 
+	// For a plugin with presets the file and the value at which the line goes
+	// are the pick's as the change is made, and a key changed again for
+	// another file, as after a pick, is a change of its own.
 	void Owe(std::string_view a_section, std::string_view a_key, std::string_view a_before, std::string_view a_now, std::string_view a_default)
 	{
+		std::filesystem::path file;
+		std::string           fallback{ a_default };
+		if (Given().presets) {
+			file = Presets::Target(a_section, a_key);
+			fallback = Presets::Base(a_section, a_key).value_or(fallback);
+		}
 		const std::scoped_lock l{ g_owedLock };
-		const auto             it = std::ranges::find_if(g_owed, [&](const Change& a_change) { return a_change.key == a_key; });
+		const auto             it = std::ranges::find_if(g_owed, [&](const Change& a_change) { return a_change.key == a_key && a_change.file == file; });
 		if (it == g_owed.end()) {
-			g_owed.push_back({ std::string{ a_section }, std::string{ a_key }, std::string{ a_before }, std::string{ a_now }, std::string{ a_default } });
+			g_owed.push_back({ std::string{ a_section }, std::string{ a_key }, std::string{ a_before }, std::string{ a_now }, std::move(fallback), std::move(file) });
 		} else {
 			it->now = a_now;
 		}
-		g_changedAt.store(Clock::now().time_since_epoch().count());
+		g_changedAt.Now();
 	}
 
 	void WriteOwed(std::string_view a_what)
@@ -400,16 +433,72 @@ namespace hxef::Mcm
 			return;
 		}
 
-		Value stage;
-		if (!a_movie.GetVariable(&stage, "_root.stage") || !stage.IsObject()) {
+		switch (Flash::Listen(a_movie, g_frameListener)) {
+		case Flash::Heard::kNoStage:
 			REX::WARN("The main or pause menu has no stage to listen on, so {:s}'s settings page cannot answer this time.", Name());
-			return;
-		}
-
-		Value listener;
-		a_movie.CreateFunction(&listener, &g_frameListener);
-		if (!stage.Invoke("addEventListener", std::array{ Value("enterFrame"), listener })) {
+			break;
+		case Flash::Heard::kRefused:
 			REX::WARN("The main or pause menu refused the frame listener, so {:s}'s settings page cannot answer this time.", Name());
+			break;
+		case Flash::Heard::kListening:
+			break;
 		}
+	}
+}
+
+// The set and keep and the reset to defaults are declared in hxef/Settings.h,
+// here beside Owe, which keeps a change as the page's own.
+namespace hxef::Settings
+{
+	namespace
+	{
+		// Sets a_live to a_value, but a switch or stepper left to another
+		// mod. With a_asPageChange it is kept and logged as the page's own
+		// change, and Followed hears it. Whether it changed.
+		template <class T>
+		bool Change(Live<T>& a_live, T a_value, bool a_asPageChange)
+		{
+			if (Patch::IsYielded(a_live)) {
+				return false;
+			}
+			const auto before = a_live.GetValue();
+			if (before == a_value) {
+				return false;
+			}
+			a_live.SetValue(a_value);
+			if (a_asPageChange) {
+				Mcm::Owe(a_live.section, a_live.key, Word(before), Word(a_value), Word(a_live.GetValueDefault()));
+				Mcm::Followed(a_live);
+			}
+			return true;
+		}
+	}
+
+	bool SetAndKeep(Live<bool>& a_setting, bool a_value)
+	{
+		return Change(a_setting, a_value, true);
+	}
+
+	bool SetAndKeep(Live<std::int32_t>& a_setting, std::int32_t a_value)
+	{
+		return Change(a_setting, a_value, true);
+	}
+
+	bool SetAndKeep(Live<float>& a_setting, float a_value)
+	{
+		return Change(a_setting, a_value, true);
+	}
+
+	std::size_t ResetToDefaults(std::span<const Setting> a_settings, bool a_asPageChanges)
+	{
+		std::size_t changed = 0;
+		for (const auto& setting : a_settings) {
+			std::visit([&](auto* a_live) {
+				if (Change(*a_live, a_live->GetValueDefault(), a_asPageChanges)) {
+					++changed;
+				}
+			}, setting);
+		}
+		return changed;
 	}
 }

@@ -198,4 +198,19 @@ namespace hxef::Flash
 
 	// a_text with &, < and > written for an htmlText field.
 	[[nodiscard]] std::string HtmlEscaped(std::string_view a_text);
+
+	// How Listen went.
+	enum class Heard
+	{
+		kListening,
+		kNoStage,  // the movie has no _root.stage
+		kRefused,  // the stage refused the listener
+	};
+
+	// Has a_handler called at every a_event of a_movie's stage, _root.stage,
+	// each frame by default. Writes nothing, so each caller says what a
+	// failure costs in its own words. a_stage, when given, gets the stage.
+	Heard Listen(Scaleform::GFx::Movie& a_movie, Scaleform::GFx::FunctionHandler& a_handler, const char* a_event = "enterFrame",
+		Value* a_stage = nullptr);
 }
+

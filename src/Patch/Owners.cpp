@@ -242,11 +242,6 @@ namespace hxef::Patch
 			                 std::string{ "another mod" };
 		}
 		// "A", "A and B", "A, B and C".
-		std::string words = names.front();
-		for (std::size_t i = 1; i < names.size(); i++) {
-			words += i + 1 == names.size() ? " and " : ", ";
-			words += names[i];
-		}
-		return words;
+		return Text::List(names, Text::Out::kLog);
 	}
 }

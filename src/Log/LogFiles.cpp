@@ -31,10 +31,6 @@ namespace hxef::Log
 {
 	namespace
 	{
-		// The files each log keeps, its own counted in, as iLogFiles counts.
-		constexpr std::int32_t FEWEST_FILES = 1;
-		constexpr std::int32_t MOST_FILES = 10;
-
 		// The logger name and line layout F4SE::Init gives its log.
 		constexpr const char* MAIN_LOGGER = "global";
 		constexpr const char* MAIN_PATTERN = "[%T.%e] [%=5t] [%L] %v";
@@ -285,7 +281,8 @@ namespace hxef::Log
 			// The debugger's output window, as in every CommonLibF4 log.
 			std::vector<spdlog::sink_ptr> sinks{ std::make_shared<spdlog::sinks::msvc_sink_mt>() };
 
-			const auto files = std::clamp(Settings::iLogFiles.GetValue(), FEWEST_FILES, MOST_FILES);
+			// iLogFiles counts as 1 to 10, its ends, see Settings.h.
+			const auto files = Settings::iLogFiles.Held();
 			g_keptStarts = static_cast<std::size_t>(files - 1);
 
 			std::string noFile;

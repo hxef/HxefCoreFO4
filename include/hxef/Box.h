@@ -3,6 +3,7 @@
 #include "hxef/Plugin.h"
 
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <string>
 #include <string_view>
@@ -78,4 +79,53 @@ namespace hxef::Box
 	// button that asks checks this first, or a second press queues a second
 	// box.
 	[[nodiscard]] bool AnyAsked();
+
+	// Vanilla's own button words, which the game translates.
+	inline constexpr const char* OK_WORD = "$OK";
+	inline constexpr const char* CANCEL_WORD = "$CANCEL";
+	inline constexpr const char* RESET_WORD = "$RESET";
+	inline constexpr const char* DELETE_WORD = "$DELETE";
+
+	// Shows a_body in a box with OK only, which answers nothing.
+	void Tell(const std::string& a_body);
+
+	// When Confirm's yes runs: as the box closes, or as an F4SE task after
+	// it, so a box the yes opens queues after this one. With no F4SE task
+	// interface a task runs at once.
+	enum class Yes
+	{
+		kAsBoxCloses,
+		kAsTask,
+	};
+
+	// What a button of the plugin's MCM pages asks before it changes
+	// settings.
+	struct Question
+	{
+		// The button's name and what it asks about, or nothing, for its trace
+		// lines: "MCM's Reset preset button asks about Hard".
+		std::string_view button{};
+		std::string_view about{};
+
+		std::string body{};
+
+		// The yes button's word, such as RESET_WORD. CANCEL follows it.
+		std::string yes{};
+
+		// The work the yes does, as the trace line of the changes written
+		// before it names it, such as "reset", see Mcm::WriteOwed.
+		std::string_view owed{};
+
+		// The button the highlight starts on, 1 for CANCEL, see Ask.
+		std::uint32_t start = 0;
+
+		Yes when = Yes::kAsBoxCloses;
+	};
+
+	// Asks a_question with its yes and CANCEL, unless a box of the plugin's
+	// is up or waiting already, which the trace says. On yes, and only while
+	// the settings are not locked, as read when the yes runs, the page's
+	// owed changes are written, then a_apply runs, and the page is drawn
+	// again when it returns true. CANCEL, Tab and Escape change nothing.
+	void Confirm(const Question& a_question, std::function<bool()> a_apply);
 }

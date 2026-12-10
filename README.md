@@ -34,8 +34,11 @@ C++ namespace is `hxef`, and the public headers are in
   every setting but Log detail until an ini edit and a game restart.
 * **Build modules.** [`xmake/texts.lua`](xmake/texts.lua) writes and checks
   the language keys, [`xmake/sources.lua`](xmake/sources.lua) records what a
-  DLL was built from, and [`xmake/version.lua`](xmake/version.lua) names the
-  version for the files a plugin fills.
+  DLL was built from, [`xmake/version.lua`](xmake/version.lua) names the
+  version for the files a plugin fills, [`xmake/deploy.lua`](xmake/deploy.lua)
+  copies a build into a Mod Organizer 2 mod, and
+  [`xmake/release.lua`](xmake/release.lua) holds the checks and the packing of
+  a plugin's release task.
 
 ### Requirements
 * [XMake](https://xmake.io) [3.0.0+]
@@ -63,7 +66,8 @@ so 1 copy of CommonLibF4 is in the build. The plugin also writes its own
 `Text/Keys.h` from its `en.ini` with `texts.build`, ships 1 language file per
 language that `texts.join` writes from its own file and the library's
 `lang/<code>.ini`, and defines every function the headers mark "Defined by the plugin.",
-see [ARCHITECTURE.md](ARCHITECTURE.md).
+and the optional ones only where it has work of its own, see
+[ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Building it alone
 ```bat

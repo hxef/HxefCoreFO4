@@ -56,13 +56,13 @@ namespace hxef::Box
 			const auto to = none ? NO_SELECTION : static_cast<double>(a_asked.start);
 			if (Flash::Number(list, "selectedIndex"sv, UNREAD) != 0.0 || !Flash::Set(list, "selectedIndex"sv, Value(to)) ||
 				Flash::Number(list, "selectedIndex"sv, UNREAD) != to) {
-				Trace::Line("menu", "{:s}'s box {:d} keeps its highlight on its first button", Name(), a_asked.number);
+				Trace::Line("menu", "{:s}'s box {:d} keeps its highlight on its first row", Name(), a_asked.number);
 				return true;
 			}
 			if (none) {
 				Trace::Line("menu", "{:s}'s box {:d} took its highlight off every row", Name(), a_asked.number);
 			} else {
-				Trace::Line("menu", "{:s}'s box {:d} put its highlight on button {:d}", Name(), a_asked.number, a_asked.start);
+				Trace::Line("menu", "{:s}'s box {:d} put its highlight on row {:d}", Name(), a_asked.number, a_asked.start);
 			}
 			return true;
 		}
@@ -112,9 +112,9 @@ namespace hxef::Box
 				const auto* message = menu->GetRuntimeData().currentMessage;
 				const auto  asked = message ? Find(message->callback.get()) : std::nullopt;
 				if (asked && !asked->drawn) {
-					const auto* button = a_params.argCount > 0 ? a_params.args : nullptr;
-					Trace::Line("menu", "{:s}'s box {:d} drops a press on button {:s} made before the box was drawn", Name(), asked->number,
-						button && Flash::IsAnyNumber(*button) ? std::format("{:.0f}", Flash::AsNumber(*button)) : std::string{ "(none)" });
+					const auto* row = a_params.argCount > 0 ? a_params.args : nullptr;
+					Trace::Line("menu", "{:s}'s box {:d} drops a press on row {:s} made before the box was drawn", Name(), asked->number,
+						row && Flash::IsAnyNumber(*row) ? std::format("{:.0f}", Flash::AsNumber(*row)) : std::string{ "(none)" });
 					return;
 				}
 				auto code = Flash::Member(menu->menuObj, CODE_OBJECT);
@@ -361,6 +361,18 @@ namespace hxef::Box
 
 		// Lives as long as the plugin, see Flash.h.
 		FrameListener g_frameListener;
+
+		// What a message box movie with no frame listener costs, as the end of
+		// its warning: the plugin's words, see Options::boxCost, else the
+		// library's.
+		std::string ListenerCost()
+		{
+			if (!Given().boxCost.empty()) {
+				return std::string{ Given().boxCost };
+			}
+			return std::format("{:s}'s boxes start on their first button, and a message box mod can draw them see-through or answer them with the press that opened them",
+				Name());
+		}
 	}
 
 	double RowRoom()
@@ -379,13 +391,15 @@ namespace hxef::Box
 		}
 
 		// A movie loaded again has a stage of its own, so each gets 1 listener.
-		Value stage;
-		Value listener;
-		a_movie.CreateFunction(&listener, &g_frameListener);
-		if (!a_movie.GetVariable(&stage, "_root.stage") || !stage.IsObject() ||
-			!stage.Invoke("addEventListener", std::array{ Value("enterFrame"), listener })) {
-			REX::WARN("The message box refused a frame listener, so {:s}'s boxes start on their first button, and a message box mod can draw them see-through or answer them with the press that opened them.",
-				Name());
+		switch (Flash::Listen(a_movie, g_frameListener)) {
+		case Flash::Heard::kNoStage:
+			REX::WARN("The message box has no stage to listen on, so {:s}.", ListenerCost());
+			break;
+		case Flash::Heard::kRefused:
+			REX::WARN("The message box refused the frame listener, so {:s}.", ListenerCost());
+			break;
+		case Flash::Heard::kListening:
+			break;
 		}
 	}
 }

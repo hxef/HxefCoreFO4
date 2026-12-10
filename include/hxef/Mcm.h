@@ -59,7 +59,7 @@ namespace hxef::Mcm
 	template <auto... Rows>
 	inline constexpr std::array<const Settings::Named*, sizeof...(Rows)> HideRows{ Rows... };
 
-	// Defined by the plugin. Every hide of its pages, such as
+	// Defined by the plugin, optional. Every hide of its pages, such as
 	// { "iSaves:Wait", [] { return Settings::iSaves.GetValue() != 2; }, HideRows<&Settings::iSaveWait> }.
 	[[nodiscard]] std::span<const Hide> Hides();
 
@@ -71,7 +71,8 @@ namespace hxef::Mcm
 	// object F4SE gives the plugin there, which the library puts 1 function a
 	// button on. id is also the id of the button's name line, ResetVanilla,
 	// and with Text::MENU_HELP of its help line. press runs as the button is
-	// clicked. A press that should ask first opens its own box. While the
+	// clicked and writes its own trace line, since the library writes none
+	// for a press. A press that should ask first opens its own box. While the
 	// settings are locked every button is refused, see the Lock settings
 	// button below.
 	struct Button
@@ -82,7 +83,7 @@ namespace hxef::Mcm
 		void             (*press)();
 	};
 
-	// Defined by the plugin. Every button of its pages, the same table every
+	// Defined by the plugin, optional. Every button of its pages, the same table every
 	// time, since a press finds its button by its place in it. Empty for
 	// none.
 	[[nodiscard]] std::span<const Button> Buttons();
@@ -101,14 +102,15 @@ namespace hxef::Mcm
 	// while locked, for the groups of the buttons and of the line. A press asks
 	// first in vanilla's box, which starts on CANCEL, and LOCK writes the
 	// switch into the custom ini at once and locks the session. While locked
-	// the library refuses every change from the page but those of Log detail
-	// and Log files kept, and every button, with 1 debug line each, and the
-	// rows of the plugin's other pages show greyed, at half alpha, and take no
-	// click and no Left, Right or Enter. The main page is never shut, so a
-	// plugin puts no setting there but Log detail and Log files kept. The lines
+	// the library refuses every change from the page but those of Log detail,
+	// Log files kept and bTraceLogs, when EverySwitch lists it, and every
+	// button, with 1 debug line each, and the rows of the plugin's other pages
+	// show greyed, at half alpha, and take no click and no Left, Right or
+	// Enter. The main page is never shut, so a plugin puts no setting there
+	// but these 3 and the rows config.json hides while locked. The lines
 	// are the library's, in its lang files, see Text::MenuLock.
 
-	// Defined by the plugin. Its own answers: whether a hidden switch of a_id
+	// Defined by the plugin, optional. Its own answers: whether a hidden switch of a_id
 	// shows, asked before the library's, and the words of the line a_id,
 	// asked after a grey row's and a button's, each nothing for an id the
 	// plugin leaves to the library. The words are html, as MCM draws every
@@ -116,8 +118,8 @@ namespace hxef::Mcm
 	[[nodiscard]] std::optional<bool>        PluginShows(std::string_view a_id);
 	[[nodiscard]] std::optional<std::string> PluginText(std::string_view a_id);
 
-	// Defined by the plugin. Called after the page changed a_setting's value,
-	// for what the game keeps worked out from it. An empty body is fine.
+	// Defined by the plugin, optional. Called after the page changed a_setting's value,
+	// for what the game keeps worked out from it.
 	void Followed(const Settings::Named& a_setting);
 
 	// Where a change from the page goes instead of the custom ini, as a plugin
@@ -132,19 +134,20 @@ namespace hxef::Mcm
 		std::string           stands;     // whose value stands once the line goes, as the main log names it, see Settings::Drop
 	};
 
-	// Defined by the plugin. Where the change of a_key under [a_section] goes,
+	// Defined by the plugin, optional. Where the change of a_key under [a_section] goes,
 	// asked as it is written. a_fallback is the value at which its line goes
 	// from the custom ini, the base ini's. Nothing keeps it in the custom ini
-	// at a_fallback.
+	// at a_fallback. Not asked for a plugin with presets, whose changes go
+	// where the pick says, see Presets::Target.
 	[[nodiscard]] std::optional<Destination> PluginDestination(std::string_view a_section, std::string_view a_key, std::string_view a_fallback);
 
-	// Defined by the plugin. Called after each change was written, or failed
+	// Defined by the plugin, optional. Called after each change was written, or failed
 	// to be, into a_file, the custom ini or the file PluginDestination named.
 	// True when the page must be drawn again, as when the write changed what a
-	// row of the page shows. A body that returns false is fine.
+	// row of the page shows.
 	[[nodiscard]] bool PluginWrote(const std::filesystem::path& a_file);
 
-	// Defined by the plugin. The number the page shows for a_id, asked before
+	// Defined by the plugin, optional. The number the page shows for a_id, asked before
 	// any setting's, as a whole number or a float as the row asks: a slider
 	// shown from another point than its setting's, or a list's pick with no
 	// setting behind it. Nothing for an id the plugin leaves to the library.
@@ -152,7 +155,7 @@ namespace hxef::Mcm
 	// it goes to PluginSet whole.
 	[[nodiscard]] std::optional<double> PluginValue(std::string_view a_id);
 
-	// Defined by the plugin. A change of the number a_id from the page, a_value
+	// Defined by the plugin, optional. A change of the number a_id from the page, a_value
 	// as the page sent it, asked once the lock let it through. For a setting,
 	// nothing has the library set a_value, which the plugin may change first,
 	// and an answer ends the change with that answer. For a number of the
@@ -160,14 +163,14 @@ namespace hxef::Mcm
 	// nothing.
 	[[nodiscard]] std::optional<bool> PluginSet(std::string_view a_id, double& a_value);
 
-	// Defined by the plugin. Its work on a_entries, MCM's rows of the open
+	// Defined by the plugin, optional. Its work on a_entries, MCM's rows of the open
 	// page, every frame while a page of the plugin's shows, such as the live
 	// ends of a slider or the words of a row. True when it changed a row, so
 	// the list is drawn again. It runs while the settings are locked too,
-	// since it changes no setting. A body that returns false is fine.
+	// since it changes no setting.
 	bool PluginPageWork(Scaleform::GFx::Value& a_entries);
 
-	// Defined by the plugin. Its text fields and dropdown lists, asked only
+	// Defined by the plugin, optional. Its text fields and dropdown lists, asked only
 	// while Options::mcmTexts is on: the text a_id's field opens with, the
 	// text typed into it once Enter is pressed, and the entries of the list
 	// a_id, which config.json names as <name>|<id>. Nothing for an id the

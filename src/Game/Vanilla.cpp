@@ -1,0 +1,92 @@
+#include "hxef/Vanilla.h"
+
+namespace hxef::Vanilla
+{
+	namespace
+	{
+		// a_global's value, nothing without it.
+		std::optional<float> ValueOf(const RE::TESGlobal* a_global)
+		{
+			return a_global ? std::optional{ a_global->GetValue() } : std::nullopt;
+		}
+	}
+
+	RE::Setting* GameSetting(std::string_view a_name, RE::Setting::SETTING_TYPE a_type)
+	{
+		auto* settings = RE::GameSettingCollection::GetSingleton();
+		auto* setting = settings ? settings->GetSetting(a_name) : nullptr;
+		return setting && setting->GetType() == a_type ? setting : nullptr;
+	}
+
+	std::optional<float> GameFloat(std::string_view a_name)
+	{
+		const auto* setting = GameSetting(a_name, RE::Setting::SETTING_TYPE::kFloat);
+		return setting ? std::optional{ setting->GetFloat() } : std::nullopt;
+	}
+
+	std::optional<std::int32_t> GameInt(std::string_view a_name)
+	{
+		const auto* setting = GameSetting(a_name, RE::Setting::SETTING_TYPE::kInt);
+		return setting ? std::optional{ setting->GetInt() } : std::nullopt;
+	}
+
+	std::string_view GameText(std::string_view a_name)
+	{
+		const auto* setting = GameSetting(a_name, RE::Setting::SETTING_TYPE::kString);
+		return setting ? setting->GetString() : std::string_view{};
+	}
+
+	std::optional<float> DaysPassed()
+	{
+		const auto* calendar = RE::Calendar::GetSingleton();
+		return calendar ? ValueOf(calendar->gameDaysPassed) : std::nullopt;
+	}
+
+	std::optional<float> HoursPassed()
+	{
+		const auto* calendar = RE::Calendar::GetSingleton();
+		return calendar ? std::optional{ calendar->GetHoursPassed() } : std::nullopt;
+	}
+
+	std::optional<float> GameHour()
+	{
+		const auto* calendar = RE::Calendar::GetSingleton();
+		return calendar ? ValueOf(calendar->gameHour) : std::nullopt;
+	}
+
+	std::optional<float> TimeScale()
+	{
+		const auto* calendar = RE::Calendar::GetSingleton();
+		return calendar ? ValueOf(calendar->timeScale) : std::nullopt;
+	}
+
+	bool InSurvival()
+	{
+		auto* player = RE::PlayerCharacter::GetSingleton();
+		return player && InSurvival(*player);
+	}
+
+	bool InSurvival(RE::PlayerCharacter& a_player)
+	{
+		return a_player.GetDifficultyLevel() == RE::DifficultyLevel::kTrueSurvival;
+	}
+
+	bool PlayerOwned(const RE::TESObjectREFR& a_ref)
+	{
+		const auto* values = RE::ActorValue::GetSingleton();
+		return values && values->workshopPlayerOwned && a_ref.GetActorValue(*values->workshopPlayerOwned) > 0.0F;
+	}
+
+	const RE::ActorValueInfo* RadsValue()
+	{
+		const auto* values = RE::ActorValue::GetSingleton();
+		return values ? values->rads : nullptr;
+	}
+
+	void AddRads(RE::Actor& a_actor, float a_rads)
+	{
+		if (const auto* rads = RadsValue(); rads && a_rads > 0.0F) {
+			a_actor.ModActorValue(RE::ACTOR_VALUE_MODIFIER::kDamage, *rads, a_rads);
+		}
+	}
+}

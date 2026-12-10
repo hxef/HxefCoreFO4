@@ -2,6 +2,7 @@
 
 #include "hxef/Ini.h"
 #include "hxef/Log.h"
+#include "hxef/PresetKeys.h"
 #include "Text/FileText.h"
 #include "Text/Lines.h"
 
@@ -29,6 +30,8 @@
 // holds the plugin's lines and the library's, which the plugin's build joins
 // from both sources, see xmake/texts.lua. 1 KEY=text line per sentence, each
 // key looked up in both en.ini's, and the plugin's en.ini explains the rules.
+// A plugin with presets ships the library's lines of the Preset rows too, a
+// third table, which a plugin without them neither reads nor counts.
 // A language's file is read the first time an sLanguage value needs it, once
 // per value as written, and each line it cannot use stays English with a
 // warning in the main log, so no text reaches std::vformat with a slot it
@@ -77,13 +80,31 @@ namespace hxef::Text
 		// Keys.h, or the library's own.
 		std::span<const EnglishLine> EnglishOf(Table a_table)
 		{
-			return a_table == Table::kCore ? std::span<const EnglishLine>{ CORE_ENGLISH } : PluginEnglish();
+			switch (a_table) {
+			case Table::kCore:
+				return CORE_ENGLISH;
+			case Table::kPresets:
+				return PRESETS_ENGLISH;
+			case Table::kPlugin:
+				break;
+			}
+			return PluginEnglish();
 		}
 
 		// The place of a_table's lines in a Language.
 		constexpr std::size_t IndexOf(Table a_table)
 		{
 			return static_cast<std::size_t>(a_table);
+		}
+
+		// How many tables there are, and those a file is read and counted
+		// for: the Preset rows' only for a plugin with presets.
+		constexpr std::size_t TABLES = 3;
+
+		std::span<const Table> TablesRead()
+		{
+			static constexpr Table all[]{ Table::kPlugin, Table::kCore, Table::kPresets };
+			return std::span{ all }.first(Given().presets ? 3 : 2);
 		}
 
 		// 1 language's lines. Built once and never freed, and nothing in it
@@ -93,8 +114,8 @@ namespace hxef::Text
 		{
 			std::string                             setting;  // sLanguage as read, to see it change
 			std::string                             code;     // lowercased
-			std::array<std::vector<const char*>, 2> lines;    // by IndexOf, 1 per key of that en.ini
-			std::array<std::vector<std::string>, 2> texts;    // the file's lines the lines point into
+			std::array<std::vector<const char*>, TABLES> lines;  // by IndexOf, 1 per key of that en.ini
+			std::array<std::vector<std::string>, TABLES> texts;  // the file's lines the lines point into
 			std::size_t                             lineWidth = 0;
 			std::size_t                             rowLines = 0;
 		};
@@ -103,8 +124,8 @@ namespace hxef::Text
 		// 1 entry per key of each en.ini, by IndexOf.
 		struct Read
 		{
-			std::array<std::vector<std::optional<std::string>>, 2> given;
-			std::array<std::vector<std::size_t>, 2>                where;   // the line a key came on, 0 for none
+			std::array<std::vector<std::optional<std::string>>, TABLES> given;
+			std::array<std::vector<std::size_t>, TABLES>                where;  // the line a key came on, 0 for none
 			std::vector<std::string>                               faults;
 		};
 
@@ -166,11 +187,13 @@ namespace hxef::Text
 				}
 				// The build refuses a key both en.ini's have, so 1 table at most
 				// knows it.
-				auto key = KeyOf(name, Table::kPlugin);
-				key = key ? key : KeyOf(name, Table::kCore);
+				std::optional<Key> key;
+				for (const auto table : TablesRead()) {
+					key = key ? key : KeyOf(name, table);
+				}
 				if (!key) {
-					a_read.faults.push_back(std::format("{:s}{:s} is no key of {:s} {:d}.{:d}.{:d}, maybe one an older {:s} had.", where, name,
-						Name(), F4SE::GetPluginVersion().major(), F4SE::GetPluginVersion().minor(), F4SE::GetPluginVersion().patch(), Name()));
+					a_read.faults.push_back(std::format("{:s}{:s} is no key of {:s} {:s}, maybe one an older {:s} had.", where, name,
+						Name(), PluginVersion(), Name()));
 					continue;
 				}
 				const auto keyName = EnglishOf(key->table)[key->index].name;
@@ -234,7 +257,7 @@ namespace hxef::Text
 		Counts Fill(Language& a_language, Read& a_read)
 		{
 			Counts counts;
-			for (const auto table : { Table::kPlugin, Table::kCore }) {
+			for (const auto table : TablesRead()) {
 				const auto english = EnglishOf(table);
 				auto&      given = a_read.given[IndexOf(table)];
 				auto&      lines = a_language.lines[IndexOf(table)];
@@ -261,7 +284,10 @@ namespace hxef::Text
 				REX::WARN("{:s} has {:d} more faults, which {:s} leaves out.", a_name, a_read.faults.size() - MOST_FAULTS, Log::MainName());
 			}
 
-			const auto count = EnglishOf(Table::kPlugin).size() + EnglishOf(Table::kCore).size();
+			std::size_t count = 0;
+			for (const auto table : TablesRead()) {
+				count += EnglishOf(table).size();
+			}
 			const auto [gives, differ] = a_counts;
 			auto line = std::format("Texts: sLanguage is {:s}. {:s} gives {:d} of {:d} lines", Named(a_language), a_name, gives, count);
 			if (gives < count) {
@@ -275,7 +301,7 @@ namespace hxef::Text
 			REX::INFO("{:s}.", line);
 
 			// Ready to paste into a file after an update of the plugin.
-			for (const auto table : { Table::kPlugin, Table::kCore }) {
+			for (const auto table : TablesRead()) {
 				const auto english = EnglishOf(table);
 				for (std::size_t i = 0; i < english.size(); i++) {
 					if (a_read.where[IndexOf(table)][i] == 0 && gives > 0) {
@@ -291,7 +317,7 @@ namespace hxef::Text
 		{
 			auto* language = new Language{};
 			language->setting = a_setting;
-			for (const auto table : { Table::kPlugin, Table::kCore }) {
+			for (const auto table : { Table::kPlugin, Table::kCore, Table::kPresets }) {
 				for (const auto& line : EnglishOf(table)) {
 					language->lines[IndexOf(table)].push_back(line.text);
 				}
@@ -313,11 +339,11 @@ namespace hxef::Text
 			const auto      file = std::format("{:s}{:s}.ini", Given().textFolder, language->code);
 			std::error_code ec;
 			if (!std::filesystem::exists(file, ec)) {
-				REX::INFO("Texts: sLanguage is {:s}, and there is no {:s}, so its lines stay English.", Named(*language), name);
+				REX::INFO("Texts: sLanguage is {:s}, and there is no {:s}, so {:s} speaks English.", Named(*language), name, Name());
 				return language;
 			}
 			Read read;
-			for (const auto table : { Table::kPlugin, Table::kCore }) {
+			for (const auto table : TablesRead()) {
 				read.given[IndexOf(table)].resize(EnglishOf(table).size());
 				read.where[IndexOf(table)].resize(EnglishOf(table).size());
 			}

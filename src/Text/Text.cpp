@@ -1,6 +1,7 @@
 #include "hxef/Text.h"
 
 #include "hxef/Feature.h"
+#include "hxef/ListFiles.h"
 #include "hxef/Log.h"
 #include "hxef/Parts.h"
 #include "hxef/Runtime.h"
@@ -28,13 +29,6 @@ namespace hxef::Text
 		constexpr std::string_view LOG_ID = "Log"sv;
 		constexpr std::string_view LOG_LEVEL_ID = "sLogLevel"sv;
 		constexpr std::string_view LOG_FILES_ID = "iLogFiles"sv;
-
-		// The plugin's version as F4SE has it, 1.0.0.
-		std::string PluginVersion()
-		{
-			const auto version = F4SE::GetPluginVersion();
-			return std::format("{:d}.{:d}.{:d}", version.major(), version.minor(), version.patch());
-		}
 
 		// A part's name, from the plugin's Parts. Nothing for NO_PART and
 		// from TraceFrom on.
@@ -69,6 +63,11 @@ namespace hxef::Text
 		for (const auto& section : MenuSections()) {
 			if (!help && section.id == a_id) {
 				return Pick(section.title);
+			}
+		}
+		for (const auto& line : PageLines()) {
+			if (line.id == a_id) {
+				return line.tally.empty() ? std::string{ Pick(line.line) } : ListFiles::Counted(line.line, line.tally);
 			}
 		}
 		// The help names the main log and its folder, CSFT.log in F4SE\CSFT.

@@ -4,6 +4,7 @@
 #include <bitset>
 #include <cstddef>
 #include <span>
+#include <string_view>
 
 // What each setting works through. The MCM page reads it to say which
 // settings do nothing, or which of their pieces are off, while another mod
@@ -14,6 +15,16 @@
 // SettingLinks moves there too.
 namespace hxef
 {
+	std::span<const Piece> PiecesIn(std::span<const PlaceRow> a_rows, std::string_view a_what)
+	{
+		const auto it = std::ranges::find(a_rows, a_what, &PlaceRow::what);
+		if (it == a_rows.end() || (it->counts && !it->counts())) {
+			return {};
+		}
+		const auto count = std::ranges::find(it->pieces, NO_PIECE) - it->pieces.begin();
+		return { it->pieces.data(), static_cast<std::size_t>(count) };
+	}
+
 	const SettingLink* LinkOf(const Settings::Named& a_setting)
 	{
 		const auto links = SettingLinks();

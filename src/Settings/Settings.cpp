@@ -3,17 +3,21 @@
 #include "hxef/Ini.h"
 #include "hxef/Patch/Patch.h"
 #include "hxef/Plugin.h"
+#include "hxef/Presets.h"
 #include "hxef/Runtime.h"
+#include "hxef/Text.h"
 
 #include <REX/CONVERT.h>
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <ios>
+#include <iterator>
 #include <mutex>
 #include <optional>
 #include <source_location>
@@ -22,6 +26,7 @@
 #include <string_view>
 #include <system_error>
 #include <utility>
+#include <variant>
 #include <vector>
 
 // Reading the base ini and the custom ini, the lock of the MCM page, keeping a
@@ -84,11 +89,15 @@ namespace hxef::Settings
 			return text;
 		}
 
-		// A file as Keep and Drop name it, the plugin's name for it first.
+		// A file as Keep and Drop name it, the plugin's name for it first. With
+		// presets, a preset's file goes by its folder from the base ini's,
+		// MCM_Presets/Custom/My_Run.ini, and the 2 ini files keep their names.
 		std::string LogName(const std::filesystem::path& a_file)
 		{
-			auto name = PluginFileName(a_file);
-			return name ? std::move(*name) : FileName(a_file);
+			if (auto name = PluginFileName(a_file)) {
+				return std::move(*name);
+			}
+			return Given().presets ? Presets::LogName(a_file) : FileName(a_file);
 		}
 
 		// At info, or at the log's own level when that is higher, so no level
@@ -185,6 +194,11 @@ namespace hxef::Settings
 		const auto* lock = LockSwitch();
 		g_locked.store(lock && lock->GetValue());
 
+		// The picked preset over both files, before the plugin's own reading
+		// sees the values.
+		if (Given().presets) {
+			Presets::Load();
+		}
 		OnSettingsRead();
 	}
 
@@ -235,8 +249,11 @@ namespace hxef::Settings
 		const auto edited = Rewrite(a_file, a_first, std::format("the change to {:s}", a_key), [&](std::string_view a_old) {
 			return IniText::WithoutKey(a_old, a_section, a_key);
 		});
-		// The plugin's own lines say what a drop in Options::quietDrops did.
-		const auto quiet = !Given().quietDrops.empty() && a_section == Given().quietDrops;
+		// The plugin's own lines say what a drop in Options::quietDrops did,
+		// and the presets' own lines what a pick or a description did to
+		// [Presets].
+		const auto quiet = (!Given().quietDrops.empty() && a_section == Given().quietDrops) ||
+		                   (Given().presets && a_section == PRESET_KEY.section);
 		if (edited == Edited::kWritten && !quiet) {
 			const auto stands = a_stands.empty() ? std::format("{:s}'s", FileName(BaseFile())) : std::string{ a_stands };
 			Say(std::format("{:s} no longer sets {:s}, so {:s} value stands.", LogName(a_file), a_key, stands));
@@ -294,6 +311,9 @@ namespace hxef::Settings
 		if (stopped) {
 			REX::WARN("{:s} holds a NUL byte, as a file saved as UTF-16 does, and nothing after that byte counts. Save it as UTF-8.", userName);
 		}
+		if (Given().presets) {
+			Presets::Report();
+		}
 		OnSettingsReport();
 
 		const auto level = sLogLevel.GetValue();
@@ -301,8 +321,10 @@ namespace hxef::Settings
 			REX::WARN("sLogLevel \"{:s}\" is not a level, so the log is at info.", level);
 		}
 		if (Locked()) {
-			REX::INFO("{:s}'s settings are locked, so the MCM page changes none of them but Log detail and Log files kept. To unlock, set {:s}=0 in {:s} and restart the game.",
-				Name(), LockSwitch()->key, userName);
+			// bTraceLogs stays free with the other 2, by the name of its row.
+			const auto traceLogs = std::ranges::contains(EverySwitch(), &bTraceLogs) ? std::format(", {:s}", Text::SettingLogName(bTraceLogs)) : std::string{};
+			REX::INFO("{:s}'s settings are locked, so the MCM page changes none of them but Log detail{:s} and Log files kept. To unlock, set {:s}=0 in {:s} and restart the game.",
+				Name(), traceLogs, LockSwitch()->key, userName);
 		}
 		ReportLine();
 	}
@@ -382,6 +404,39 @@ namespace hxef::Settings
 	// The Settings line
 	// -------------------------------------------------------------------
 
+	std::string LineFrom(std::span<const Setting> a_rows, std::string_view a_tail)
+	{
+		std::string      line = "Settings:";
+		std::string_view section;
+		const auto       say = [&](const Named& a_setting, const std::string& a_value) {
+			if (a_setting.section != section) {
+				section = a_setting.section;
+				std::format_to(std::back_inserter(line), " [{:s}]", section);
+			}
+			std::format_to(std::back_inserter(line), " {:s}={:s}", a_setting.key, a_value);
+		};
+		for (const auto& row : a_rows) {
+			std::visit([&](const auto* a_live) {
+				if (a_live->section != iLogFiles.section) {
+					say(*a_live, Shown(*a_live));
+				}
+			}, row);
+		}
+		if (const auto* lock = LockSwitch()) {
+			say(*lock, Word(Locked()));
+		}
+		std::format_to(std::back_inserter(line), " [Log] sLogLevel={:s}", LogLevelWord());
+		if (std::ranges::contains(EverySwitch(), &bTraceLogs)) {
+			std::format_to(std::back_inserter(line), " bTraceLogs={:s}", Word(bTraceLogs.GetValue()));
+		}
+		std::format_to(std::back_inserter(line), " iLogFiles={:d}", iLogFiles.GetValue());
+		if (Given().presets) {
+			std::format_to(std::back_inserter(line), " [{:s}] {:s}={:s}", PRESET_KEY.section, PRESET_KEY.key, Presets::PickedStem());
+		}
+		line += a_tail;
+		return line;
+	}
+
 	void ReportLine(bool a_always)
 	{
 		REX::INFO("{:s}", SettingsLine());
@@ -398,5 +453,50 @@ namespace hxef::Settings
 				REX::INFO("{:s}", text);
 			}
 		}
+	}
+
+	// -------------------------------------------------------------------
+	// Numbers held to their MCM row's ends
+	// -------------------------------------------------------------------
+
+	namespace
+	{
+		// Holds a_number as Held reads it. True when that changed it.
+		template <class T>
+		bool Hold(Live<T>& a_number)
+		{
+			const auto typed = a_number.GetValue();
+			const auto read = a_number.Held();
+			if (read == typed) {
+				return false;
+			}
+			if constexpr (std::is_floating_point_v<T>) {
+				if (std::isnan(read) && std::isnan(typed)) {
+					return false;
+				}
+			}
+			a_number.SetValue(read);
+			LogChange(a_number.key, Word(typed), Word(read), "since its MCM row has no such value");
+			return true;
+		}
+	}
+
+	std::size_t HoldInRange(const Named* a_only)
+	{
+		std::size_t held = 0;
+		bool        logFiles = false;
+		for (const auto& number : Numbers()) {
+			std::visit([&](auto* a_live) {
+				logFiles = logFiles || static_cast<const Named*>(a_live) == &iLogFiles;
+				if ((!a_only || a_only == a_live) && Hold(*a_live)) {
+					++held;
+				}
+			}, number);
+		}
+		// A plugin's Numbers may leave the library's own number out.
+		if (!logFiles && (!a_only || a_only == &iLogFiles) && Hold(iLogFiles)) {
+			++held;
+		}
+		return held;
 	}
 }

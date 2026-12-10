@@ -30,18 +30,18 @@ namespace hxef::Movies
 	// none. It lives as long as the movie.
 	[[nodiscard]] std::string_view FileOf(const Scaleform::GFx::Movie& a_movie);
 
-	// Defined by the plugin. Called for every movie as it loads, before any
+	// Defined by the plugin, optional. Called for every movie as it loads, before any
 	// row's OnMovieLoaded and whatever the rows' switches say. a_plugin is
 	// F4SE's object for this plugin inside the movie, or nullptr. The library
-	// puts the MCM page's buttons there itself. An empty body is fine.
+	// puts the MCM page's buttons there itself.
 	void OnMovie(Scaleform::GFx::Movie& a_movie, std::string_view a_file, Scaleform::GFx::Value* a_plugin);
 
-	// Defined by the plugin. Called twice for every movie as it loads, whatever
+	// Defined by the plugin, optional. Called twice for every movie as it loads, whatever
 	// the rows' switches say: kBefore before the library's own work for it,
 	// kAfter once the main or pause menu's movie has been read back, before
 	// MCM's buttons are put on it. For any other movie kAfter comes at the same
 	// place, before the message box movie's work and OnMovie. So work the
 	// recheck must see goes before it, and work that needs what the recheck
-	// found goes after it. An empty body is fine.
+	// found goes after it.
 	void OnMovieRecheck(Scaleform::GFx::Movie& a_movie, std::string_view a_file, Moment a_moment);
 }

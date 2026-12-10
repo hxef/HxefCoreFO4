@@ -1,5 +1,7 @@
 #include "Patch/MenuWait.h"
 
+#include "hxef/Events.h"
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -61,9 +63,6 @@ namespace hxef::Patch
 
 		class Sink : public RE::BSTEventSink<RE::MenuOpenCloseEvent>
 		{
-		public:
-			F4_HEAP_REDEFINE_NEW(Sink);
-
 		private:
 			RE::BSEventNotifyControl ProcessEvent(const RE::MenuOpenCloseEvent& a_event, RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override
 			{
@@ -126,9 +125,9 @@ namespace hxef::Patch
 	// so a menu's open or close costs nothing.
 	void CountMenus()
 	{
-		static std::atomic<bool> registered{ false };
+		static std::atomic<bool> checked{ false };
 		auto*                    ui = RE::UI::GetSingleton();
-		if (!ui || registered.exchange(true)) {
+		if (!ui || checked.exchange(true)) {
 			return;
 		}
 		for (const auto& place : WaitPlaces()) {
@@ -136,9 +135,8 @@ namespace hxef::Patch
 				REX::ERROR("{:s} names menu {:d}, which {:s} does not count, so it never waits for a menu.", place.what, place.menu, Name());
 			}
 		}
-		if (Menus().empty()) {
-			return;
+		if (!Menus().empty()) {
+			Events::WatchOnce<Sink>(ui);
 		}
-		ui->RegisterSink<RE::MenuOpenCloseEvent>(new Sink());
 	}
 }
