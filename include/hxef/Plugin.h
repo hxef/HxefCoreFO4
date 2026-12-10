@@ -1,0 +1,150 @@
+#pragma once
+
+#include <RE/Fallout.h>
+#include <F4SE/F4SE.h>
+
+#include <cstddef>
+#include <span>
+#include <string_view>
+
+// Hxef Core: what every F4SE plugin of hxef repeats, linked into each DLL. The
+// plugin hands Run its plain constants in 1 Options, and defines the tables and
+// hooks the library declares, the way it defines Features() in Feature.h. Every
+// such function says "Defined by the plugin." above it.
+//
+// Run walks the plugin's feature rows: Install once after every plugin has
+// loaded, Load every time game data has loaded, Unload backward just before a
+// full reset deletes every form, and OnMovieLoaded for every menu movie, see
+// Feature.h.
+namespace hxef
+{
+	// 1 trace log beside the main log, <name>.<file>, such as CSFT.trace.log,
+	// see Trace.h. tags are the lines it takes by their tag. The first file of
+	// the list also takes every tag no file lists.
+	struct TraceFile
+	{
+		std::string_view                  file;     // "trace.log"
+		std::string_view                  label;    // "trace", as the main log names it
+		std::size_t                       maxSize;  // moves along at this size within 1 game start
+		std::span<const std::string_view> tags{};
+	};
+
+	// What a plugin hands Run, all plain constants. Every text is a literal and
+	// every span points at a table that lives as long as the game, since the
+	// library keeps views of them.
+	struct Options
+	{
+		// The short name: the DLL's, the log's, the MCM page's modName, the
+		// start of every line id the page asks for, "CSFT|", and the word the
+		// log lines name the plugin by. The main log is <name>.log in
+		// Documents\My Games\<save folder>\F4SE\<name>.
+		const char* name = nullptr;
+
+		// The 2 ini files, from Fallout 4's folder. The first ships with the
+		// plugin. The second holds the player's changes from the MCM page and
+		// is made the first time one is kept. Literals, since CommonLibF4's
+		// setting store keeps only a view of what it is handed.
+		const char* baseIni = nullptr;  // "Data/F4SE/Plugins/CSFT/Config/CSFT.ini"
+		const char* userIni = nullptr;  // "Data/F4SE/Plugins/CSFT/Config/CSFT_custom.ini"
+
+		// The language files' folder, from Fallout 4's folder, ending in a slash.
+		// <textFolder><code>.ini holds the plugin's lines and the library's,
+		// see Text.h.
+		std::string_view textFolder{};  // "Data/F4SE/Plugins/CSFT/Translations/"
+
+		// The main log moves along at this size within 1 game start, a guard
+		// against a runaway log.
+		std::size_t logSize = 2 * 1024 * 1024;
+
+		// The trace logs, see Trace.h, and the tags that write nothing while
+		// they flood. Empty for a plugin with no trace logs. At most 8, the
+		// rest never open.
+		std::span<const TraceFile>        traceFiles{};
+		std::span<const std::string_view> quietTags{};
+
+		// More logs beside the main log that keep the game starts before, each
+		// by what replaces the main log's extension, "papyrus.log" for
+		// CSFT.papyrus.log. The plugin opens each itself through
+		// Log::OpenFile, and as the main log opens their numbered files past
+		// iLogFiles are removed with its own, see Log.h. Empty for none.
+		std::span<const std::string_view> otherLogs{};
+
+		// The block of executable memory near the game that patched calls jump
+		// through. Each hooked call takes 14 bytes, or 8 for a call through a
+		// pointer, so it is the hooks times 14 with room to spare.
+		std::size_t trampolineSize = 1024;
+
+		// Whether the message box movie measures the rows of the plugin's
+		// boxes, so Box::RowRoom narrows to a row field that a row passed. Off,
+		// no box is measured and RowRoom stays the room of vanilla's row field.
+		bool boxRowRoom = false;
+
+		// Whether the plugin's MCM page has text fields or dropdown lists of
+		// its own, so the library also wraps MCM's GetModSettingString,
+		// SetModSettingString and GetListFromForm and answers them from the
+		// plugin, see Mcm::PluginString. Off, MCM keeps those 3 as they are.
+		bool mcmTexts = false;
+
+		// The ini section whose keys Settings::Drop takes out of a file with no
+		// line in the main log, since the plugin's own lines say what that
+		// did, as for a pick the plugin keeps there. Empty for none.
+		std::string_view quietDrops{};
+	};
+
+	// Starts the plugin, called from F4SE_PLUGIN_LOAD: the settings, the
+	// trampoline, the main log and the trace logs, the version line, the
+	// unknown game check, the Settings line, the listener for F4SE's messages
+	// and the 1 registration for the menu movies. False when the plugin must
+	// stay off, which F4SE_PLUGIN_LOAD then returns. The plugin's own load work,
+	// such as a Papyrus bind, follows a true.
+	bool Run(const F4SE::LoadInterface* a_f4se, const Options& a_options);
+
+	// The Options handed to Run, and their short name.
+	[[nodiscard]] const Options& Given();
+	[[nodiscard]] std::string_view Name();
+
+	// Before or after the library's own work for an F4SE message.
+	enum class Moment
+	{
+		kBefore,
+		kAfter,
+	};
+
+	// Defined by the plugin. Called for every F4SE message twice, before and
+	// after the library's own work for it: the Install walk at kPostPostLoad,
+	// the Unload and Load walks at kGameDataReady, the recheck at a load or a
+	// new game. An empty body is fine.
+	void OnMessage(const F4SE::MessagingInterface::Message& a_msg, Moment a_moment);
+
+	// Defined by the plugin. Called twice as a save loads or a new game
+	// begins, at kPostLoadGame and kNewGame: kBefore after the main log's line
+	// that says so and before the recheck of every patch, kAfter after the
+	// recheck and before the Settings line. So work that the recheck must see
+	// goes before it, and work whose result the Settings line names goes after
+	// it. An empty body is fine.
+	void OnLoadRecheck(const F4SE::MessagingInterface::Message& a_msg, Moment a_moment);
+
+	// Defined by the plugin. Called each time the main menu opens after game
+	// data has loaded, in the 1 F4SE task the opening queues, after the main
+	// log's line "The main menu has opened." and the MAINMENU mark of the trace
+	// logs. Work that must be done before any task runs goes in a sink of the
+	// plugin's own, added in its OnMessage at kGameDataReady with kBefore,
+	// which then comes before the library's. An empty body is fine.
+	void OnMainMenu();
+
+	// The data handler, which the plugin reads the load order through. Set by
+	// the library once game data has loaded. It outlives a full reset. The
+	// player does not, so the player is asked for with
+	// PlayerCharacter::GetSingleton every time.
+	extern RE::TESDataHandler* g_dataHandler;
+
+	// The form a_id of the plugin file a_file, such as Fallout4.esm, as a T,
+	// or nullptr before game data has loaded or when the file has no such
+	// form. The caller warns in its own words, since only it knows what a
+	// missing form costs.
+	template <class T>
+	[[nodiscard]] T* FormIn(RE::TESFormID a_id, std::string_view a_file)
+	{
+		return g_dataHandler ? g_dataHandler->LookupForm<T>(a_id, a_file) : nullptr;
+	}
+}
