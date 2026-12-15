@@ -154,7 +154,7 @@ namespace hxef::Mcm
 		void Heard(const Presets::Changed& a_changed)
 		{
 			for (const auto* setting : a_changed) {
-				Followed(*setting);
+				HoldAndFollow(*setting);
 			}
 			Settings::ReportLine(false);
 		}

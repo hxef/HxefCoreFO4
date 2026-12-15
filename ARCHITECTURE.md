@@ -34,18 +34,24 @@ include/hxef/
   Feature.h                the shape of a feature, its 4 moments, the plugin's list of them and the checks on that list
   Runtime.h                the game version the plugin runs on, 1.11.240 or OG, and the log's line about it
   Events.h                 a game event sink registered once, a task handed to F4SE's queue, as often as asked or at most once, and a moment kept across threads with the wait it starts
-  Vanilla.h                vanilla's names, game settings, the settings of Fallout 4's own ini files, calendar, Survival, the player's workbenches and settlers, and Rads
+  Vanilla.h                vanilla's names, game settings, the settings of Fallout 4's own ini files, calendar, Survival, the player's workbenches and settlers, who an actor is to the player, the player, a teammate or a settler, and Rads
   Scripts.h                the script VM, the script a form is bound to, a script's property or variable as a number, and a call with 1 argument
   Save.h                   a save being applied, a game that records no change now, a mark a thread raises for a call, a change recorded before it is written, and the forced record
   Snapshot.h               a table measured from the load order that other threads read while it is measured again, emptied by a feature's Unload
-  ListFiles.h              the lists a mod ships in a folder of the plugin's, 1 form a line, read with every fault in the log and counted, and a line of the plugin's own filled with the last count of 1 list or of several added up, for its MCM page
+  ListFiles.h              the lists a mod ships in a folder of the plugin's, 1 form a line or a whole form list, read with every fault in the log and counted, a line of the plugin's own filled with the last count of 1 list or of several added up, for its MCM page, and the ids of the main page's line that counts the folders of Options::listFolders
   Items.h                  the entry of 1 object in a ref's inventory, read under the list's lock, how many of it the ref holds, whether a list is the player's, the essential actor that holds a list, and a trader's merchant chest
+  Locks.h                  a ref's lock as it stands, locked or not, its level and its key, and the levels by xEdit's names
+  Placed.h                 every active plugin file read in load order through vanilla's reader on a thread of its own while the main menu shows: the placed refs of every cell, the doors and where they lead, a later file's record winning and a deleted one removing, readers of a plugin's own on the same walk, and Stop at a feature's Unload
+  Vmad.h                   a record's scripts read from its VMAD with no script VM and no bind, each property's type byte and value, a quest's fragment and alias scripts and the fragment script of a dialogue line, a scene, a package, a terminal and a perk
+  Quests.h                 the forms quests name, read in the walk of Placed.h: what an alias forces, creates or is given, what a condition of a quest, an alias, an objective, a topic, a dialogue line, a scene or a branch names, and their scripts' properties, a Partial Form record adding to the copy before it
   Presets.h                the named sets of the plugin's settings its main page picks from: Default under its own name or the plugin's, the shipped files in MCM_Presets in name order or the plugin's, the player's own and their changes in its Custom folder, the pick kept as [Presets] sPreset
   Settings.h               every switch and number as a Live value with its MCM row's ends, the plugin's 1 list of them, a value as the ini writes it, the 2 ini files and the plugin's own reading after them, the Settings line from the plugin's list, a setting set and kept as a page change, the reset to defaults and the log level
   Ini.h                    1 key changed in an ini file's text, every other line kept
   Text.h                   the 2 key tables, the player's language and whether its file has a line, the MCM page's lines, those with no setting behind them among them, and the words for parts left to other mods
   Utf8.h                   reading UTF-8 text 1 letter at a time
   Hash.h                   the fixed 64 bit FNV-1a over a text's bytes or over whole numbers 1 at a time, the same in every build, never std::hash
+  Loot.h                   the attach pass: every call of vanilla's reroll of a world item from its leveled list on its 4 roads, first attach, respawn, reset and enable, on OG and AE, and whether vanilla really rolled, heard by the plugin's Watch around vanilla's call
+  Random.h                 the roll helper: u from 0 up to but never 1 out of the top 53 bits of a key's hash, the same on OG and AE and in every load order, the key built from plugin file names and IDs inside the file, never a load order index, and the count a stack of n becomes at A percent, floor(n x A / 100 + u) up to 65535
   Log.h                    the main log, the plugin's other logs and the logs of the game starts before, as many as iLogFiles keeps, the milliseconds a piece of work took, and a warning said once
   Trace.h                  the trace logs, for lines that arrive in floods, and a file's lines held by 1 thread
   Parts.h                  the plugin's parts and pieces, the place table and its search, what each setting works through, and piece lists joined while compiling
@@ -123,6 +129,8 @@ src/
     Lock.cpp               Lock settings: its button and box, the refusals while locked and the greyed rows
     Notes.h/.cpp           the grey rows of each block, and what MCM asks of them
     TopList.cpp            the grey list on the plugin's main page
+    Lists.cpp              the main page's line that counts the list files of Options::listFolders, its hidden switch and its grey
+    Held.cpp               every change Followed hears, held within its row's ends first for a plugin with Options::holdNumbers
     Fit.cpp                how tall a grey row may be, and a row cut to fit
     PresetRows.cpp         the Preset rows of a plugin with presets: the list and its pick, the grey line under it, the 2 text fields, Reset preset and Delete preset with their boxes, the 3 hidden switches and the rows' words
     Layout.cpp             MCM's list in None mode while the plugin's page shows, its pages out of the left list while the master switch is off, the list filled again after its rows change, a text row's words written while the page shows, and MCM's refresh of the page
@@ -134,6 +142,9 @@ src/
     Save.cpp               the reads and the forced record of Save.h
     Items.cpp              who holds an inventory list, and a trader's merchant chest
     ListFiles.cpp          the list files read and their forms found, and the last count of each list, declared in ListFiles.h
+    Loot.cpp               the reroll's places on both versions and their hooks, declared in Loot.h
+    Placed.cpp             the walk of Placed.h, its thread, the files' copies it reads, and its table
+    Quests.cpp             the quest readers of Quests.h on the walk
 
   Empty/
     <header><hook>.cpp     the library's answer to 1 optional hook, such as McmButtons.cpp, 1 per file
@@ -259,7 +270,9 @@ is written. A function table slot is a `Slot`, its number on each version.
 `NO_OG` leaves a place off on OG, `NO_OG_COVERED` skips a site whose
 work another site of its list does there, and `NO_AE` is a place only OG has.
 `PatchCall` and `PatchPointer` note 1 place, `PatchAll` a list of sites, and
-`PatchTogether` or a `Together` notes places that only work whole. Each call
+`PatchTogether` or a `Together` notes places that only work whole. A
+`Together` with `NO_WAIT`, as `Loot::Install` opens for a trace only part,
+keeps running when another DLL builds on top of one of its places later. Each call
 names its place by a short `what`, which the plugin's `PiecesAt` turns into
 the place's pieces. Each hooked call takes 14 bytes of the trampoline, or 8
 for a call through a pointer, so `Options::trampolineSize` is the hooks times
@@ -294,7 +307,10 @@ right after, and its `OnSettingsReport` says what it found as the log opens.
 The MCM page changes a value on the spot, so a feature reads it with
 `GetValue()` where it is used and never copies it out, or `Held()`, which
 keeps it within the ends its MCM row has, given where the setting is made.
-`HoldInRange` holds every number in memory the same way. A change goes into the
+`HoldInRange` holds every number in memory the same way, and a plugin
+whose `Options::holdNumbers` is on has the library call it once as Run ends,
+with the Settings line again when it held any, and before each change its
+`Mcm::Followed` hears. A change goes into the
 custom ini through `Keep`, `Drop` or `DropAll`, which change their keys' lines
 alone. `LineFrom` writes the Settings line from the plugin's list of its
 settings, and `ResetToDefaults` puts a list of them back to the base ini's
@@ -351,7 +367,10 @@ same id wins, and a plugin needs no code or text of its own for them. Its
 config.json may name these rows, the grey note pair and Lock settings' 4
 entries by a marker line, such as `@hxef note 19,`, and its ini the
 library's keys by `@hxef iLogFiles`, which `join_config` and `join_ini` of
-`xmake/texts.lua` fill as the files are staged. `join_config` stops on a group
+`xmake/texts.lua` fill as the files are staged. `@hxef lists <group>` gives
+the grey line that counts the list files of `Options::listFolders`, "List
+files read: 2, entries: 131.", shown while their last reads took a line or
+left one out, answered by the library in its own words. `join_config` stops on a group
 number that is not 1 to 30, the numbers MCM takes. `join_all` runs these 2
 and the join of the language files for a plugin with the usual `publish`
 folders, once for the build and once for the release.

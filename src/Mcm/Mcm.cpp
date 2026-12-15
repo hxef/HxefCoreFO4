@@ -475,7 +475,7 @@ namespace hxef::Settings
 			}
 			if (a_asPageChange) {
 				Mcm::Owe(a_live.section, a_live.key, Word(before), Word(a_value), Word(a_live.GetValueDefault()));
-				Mcm::Followed(a_live);
+				Mcm::HoldAndFollow(a_live);
 				// MCM reads every page's values only as it opens or refreshes,
 				// so without this a row moved here shows its old value on its
 				// page until MCM is opened again.

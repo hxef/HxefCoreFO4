@@ -193,6 +193,7 @@ namespace hxef::ListFiles
 			std::string_view digits;  // the ID's hex digits, without 0x
 			std::uint32_t    id = 0;
 			std::string_view word{};
+			bool             list = false;  // ends in "= " and the list's List::formList
 		};
 
 		bool IsComment(std::string_view a_text)
@@ -202,7 +203,9 @@ namespace hxef::ListFiles
 
 		// a_line as Plugin.esp|FormID, with 1 to 8 hex digits and 0x or not,
 		// then "= word" when a_list asks for a word, or nothing for any other
-		// line. Only a comment may follow, so a plugin name may hold ; or #.
+		// line. Only a comment may follow, so a plugin name may hold ; or #. A
+		// list whose lines end at the ID also takes "= " and its formList word,
+		// in any case.
 		std::optional<Item> Parse(const List& a_list, std::string_view a_line)
 		{
 			const auto bar = a_line.find('|');
@@ -223,6 +226,14 @@ namespace hxef::ListFiles
 				after.remove_prefix(1);
 				const auto word = after.substr(0, after.find_first_of(";#"));
 				item.word = IniText::Trimmed(word);
+				after = after.substr(word.size());
+			} else if (!a_list.formList.empty() && after.starts_with('=')) {
+				after.remove_prefix(1);
+				const auto word = after.substr(0, after.find_first_of(";#"));
+				if (!IniText::SameName(IniText::Trimmed(word), a_list.formList)) {
+					return std::nullopt;
+				}
+				item.list = true;
 				after = after.substr(word.size());
 			}
 			if (item.plugin.empty() || digits.empty() || digits.size() > 8 || !IsComment(after) ||
@@ -302,8 +313,10 @@ namespace hxef::ListFiles
 				}
 				const auto item = Parse(a_list, text);
 				if (!item) {
-					faults.Add(std::format("{:s} line {:d} is not Plugin.esp|FormID{:s}{:s}, so {:s} skips it.", a_file.name, line,
-						a_list.word.empty() ? "" : " = ", a_list.word, Name()));
+					const auto alone = a_list.word.empty() && !a_list.formList.empty();
+					faults.Add(std::format("{:s} line {:d} is not Plugin.esp|FormID{:s}{:s}{:s}{:s}, so {:s} skips it.", a_file.name, line,
+						a_list.word.empty() ? "" : " = ", a_list.word, alone ? " or Plugin.esp|FormID = " : "", alone ? a_list.formList : "",
+						Name()));
 					skipped++;
 					continue;
 				}
@@ -316,8 +329,17 @@ namespace hxef::ListFiles
 					continue;
 				}
 				const auto before = faults.Count();
-				const auto place = PlaceOf(*item, a_file, line, static_cast<bool>(a_unloaded), faults, missing);
-				if (place.form) {
+				// A form list is a record of its plugin, so it is always in
+				// memory: a form list line whose form is not is a fault.
+				const auto place = PlaceOf(*item, a_file, line, a_unloaded && !item->list, faults, missing);
+				if (place.form && item->list) {
+					if (place.form->GetFormType() == RE::ENUM_FORM_ID::kFLST) {
+						a_take({ a_file.name, line, *place.form, {}, static_cast<const RE::BGSListForm*>(place.form) }, faults);
+					} else {
+						faults.Add(std::format("{:s} line {:d}: {:s} is no form list, so {:s} skips it.", a_file.name, line,
+							Spelled(*place.plugin, place.local), Name()));
+					}
+				} else if (place.form) {
 					a_take({ a_file.name, line, *place.form, item->word }, faults);
 				} else if (place.plugin) {
 					a_unloaded({ a_file.name, line, *place.plugin, place.local, item->word }, faults);

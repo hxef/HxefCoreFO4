@@ -2,6 +2,7 @@
 
 #include <RE/Fallout.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string_view>
@@ -90,10 +91,57 @@ namespace hxef::Vanilla
 	// for it.
 	[[nodiscard]] bool PlayerOwned(const RE::TESObjectREFR& a_ref);
 
+	// Who an actor is to the player, the first that fits in this order.
+	enum class Side : std::uint8_t
+	{
+		kNone,
+		kPlayer,
+		kTeammate,  // the flag FollowersScript sets for a companion and Dogmeat, kept while one waits
+		kSettler,   // PlayerOwned, set by WorkshopParent's assignment and cleared at a removal or a death
+	};
+
+	// a_actor's Side. A settler a mod ties to a workshop without
+	// WorkshopParent never gets the value and counts as kNone.
+	[[nodiscard]] inline Side SideOf(const RE::Actor& a_actor)
+	{
+		if (a_actor.IsPlayerRef()) {
+			return Side::kPlayer;
+		}
+		if (a_actor.IsPlayerTeammate()) {
+			return Side::kTeammate;
+		}
+		return PlayerOwned(a_actor) ? Side::kSettler : Side::kNone;
+	}
+
+	// The layout the 2 reads take from CommonLibF4, the same on OG and AE:
+	// the teammate flag in the actor's flags and the slot of
+	// WorkshopPlayerOwned in vanilla's table of actor values.
+	static_assert(offsetof(RE::Actor, niFlags) == 0x2D0);
+	static_assert(offsetof(RE::ActorValue, workshopPlayerOwned) == 0x3A0);
+	static_assert(RE::ID::ActorValue::Singleton.ae() == 2189587 && RE::ID::ActorValue::Singleton.og() == 405390);
+
 	// The Rads actor value, nullptr while vanilla has none.
 	[[nodiscard]] const RE::ActorValueInfo* RadsValue();
 
 	// Adds a_rads rads to a_actor as a food's own rad effect does: as damage,
 	// which on Rads counts up. Nothing for 0 or less, or without the value.
 	void AddRads(RE::Actor& a_actor, float a_rads);
+
+	// Whether a_actor holds a_perk, as vanilla's HasPerk condition answers it
+	// for a recipe or an effect. A mod can answer that condition through a
+	// DLL that writes its own function into the engine's table, and
+	// GetPerkRank would then say no. The table is read at every call, so a
+	// function written there later counts. GetPerkRank only when the table
+	// has none.
+	[[nodiscard]] bool HasPerk(RE::Actor& a_actor, const RE::BGSPerk& a_perk);
+
+	// Vanilla's regeneration a second of a value such as Health or Rads:
+	// a_rate percent (HealRate, RadHealthRate) of a_base, its permanent
+	// value, times a_mult percent (HealRateMult). Vanilla restores only while
+	// the amount is above 0, so never below 0.
+	[[nodiscard]] constexpr float RegenPerSecond(float a_rate, float a_mult, float a_base)
+	{
+		const float amount = a_rate / 100.0F * a_mult / 100.0F * a_base;
+		return amount > 0.0F ? amount : 0.0F;
+	}
 }

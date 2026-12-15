@@ -9,13 +9,22 @@ namespace hxef::Travel
 	{
 		// XMarkerHeading of Fallout4.esm, a marker with a heading and no 3D.
 		constexpr RE::TESFormID MARKER_BASE = 0x34;
+	}
 
-		RE::TESWorldSpace* WorldOf(const RE::TESObjectREFR& a_ref)
-		{
-			const auto* cell = a_ref.GetParentCell();
-			cell = cell ? cell : a_ref.GetSaveParentCell();
-			return cell && !cell->IsInterior() ? cell->worldSpace : nullptr;
-		}
+	const RE::TESObjectCELL* CellOf(const RE::TESObjectREFR& a_ref)
+	{
+		const auto* cell = a_ref.GetParentCell();
+		return cell ? cell : a_ref.GetSaveParentCell();
+	}
+
+	RE::TESWorldSpace* WorldOf(const RE::TESObjectREFR& a_ref)
+	{
+		return WorldOf(CellOf(a_ref));
+	}
+
+	RE::TESWorldSpace* WorldOf(const RE::TESObjectCELL* a_cell)
+	{
+		return a_cell && !a_cell->IsInterior() ? a_cell->worldSpace : nullptr;
 	}
 
 	RE::ObjectRefHandle MakeMarker(RE::TESWorldSpace& a_world, const RE::NiPoint3& a_point, float a_heading)

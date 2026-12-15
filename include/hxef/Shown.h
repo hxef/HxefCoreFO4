@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <string_view>
 
 // A task that waits until the place shows after a loading screen. Vanilla
 // sharpens the textures of the place the player stands at before its loading
@@ -46,6 +47,14 @@ namespace hxef::Events
 
 	// Drops a waiting task unrun. True when one waited.
 	bool CancelShown();
+
+	// Whether a task of WhenShown waits, so that a caller can keep from
+	// pushing it.
+	[[nodiscard]] bool ShownWaits();
+
+	// Whether vanilla's UI has the menu named a_menu open, such as
+	// "LoadingMenu". False before the UI exists.
+	[[nodiscard]] bool MenuOpen(std::string_view a_menu);
 
 	// At the plugin's start: finds the 3 values of vanilla's texture round
 	// and writes 1 debug line. False with a warning when the game version

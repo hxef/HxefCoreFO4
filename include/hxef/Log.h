@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <format>
+#include <ranges>
 #include <string>
 #include <utility>
 
@@ -69,11 +70,42 @@ namespace hxef::Log
 	// Windows code page.
 	[[nodiscard]] std::string Shown(const std::filesystem::path& a_path);
 
+	// a_time in milliseconds, as a Stamp's Since or Take gives it, for a
+	// log line. Each caller prints it as it likes.
+	[[nodiscard]] inline double Ms(std::chrono::steady_clock::duration a_time)
+	{
+		return std::chrono::duration<double, std::milli>(a_time).count();
+	}
+
 	// The milliseconds since a_start, for a line that says how long a piece
-	// of work took. Each caller prints it as it likes.
+	// of work took.
 	[[nodiscard]] inline double MsSince(std::chrono::steady_clock::time_point a_start)
 	{
-		return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a_start).count();
+		return Ms(std::chrono::steady_clock::now() - a_start);
+	}
+
+	// The first a_most of a_items for a log line, each as a_say writes it,
+	// joined by ", ", then " and 2 more" for the rest. Empty for no items:
+	//
+	//   Log::FirstAndMore(heals, 3, [](const Heal& a_heal) { return a_heal.name; })
+	template <class R, class Say>
+	[[nodiscard]] std::string FirstAndMore(const R& a_items, std::size_t a_most, Say&& a_say)
+	{
+		std::string text;
+		std::size_t i = 0;
+		for (const auto& item : a_items) {
+			if (i == a_most) {
+				break;
+			}
+			if (i++ > 0) {
+				text += ", ";
+			}
+			text += a_say(item);
+		}
+		if (const auto count = static_cast<std::size_t>(std::ranges::distance(a_items)); count > a_most) {
+			text += std::format(" and {:d} more", count - a_most);
+		}
+		return text;
 	}
 
 	// A warning written only the first time a_said is handed over, so a fault

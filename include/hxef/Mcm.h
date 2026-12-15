@@ -123,7 +123,8 @@ namespace hxef::Mcm
 	[[nodiscard]] std::optional<std::string> PluginText(std::string_view a_id);
 
 	// Defined by the plugin, optional. Called after the page changed
-	// a_setting's value, for what the game keeps worked out from it.
+	// a_setting's value, for what the game keeps worked out from it. With
+	// Options::holdNumbers a number is held within its row's ends first.
 	void Followed(const Settings::Named& a_setting);
 
 	// Where a change from the page goes instead of the custom ini, as a plugin

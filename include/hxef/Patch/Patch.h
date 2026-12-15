@@ -171,12 +171,19 @@ namespace hxef::Patch
 	// change of one of its places after install turns it off for good.
 	inline constexpr bool EVERY_CALL = true;
 
+	// The a_waits of a Together whose hooks may run while only some of its
+	// places do, such as one that only feeds the bug report logs. A recheck
+	// that finds a place changed then leaves the set running as long as the
+	// call still reaches the plugin, as for a place alone, instead of making
+	// it wait until the hook of every changed place has run again.
+	inline constexpr bool NO_WAIT = false;
+
 	// Every place noted while one lives goes in whole or not at all, belongs
 	// to a_part and shares one Held. One opened inside another joins it.
 	class Together
 	{
 	public:
-		explicit Together(Part a_part = NO_PART, bool a_everyCall = false);
+		explicit Together(Part a_part = NO_PART, bool a_everyCall = false, bool a_waits = true);
 		~Together();
 		Together(const Together&) = delete;
 		Together& operator=(const Together&) = delete;

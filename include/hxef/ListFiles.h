@@ -23,10 +23,12 @@
 // last 3 digits, such as 801, or the whole ID, such as FE001801. A light
 // plugin file's ID that starts with FE counts only its last 3 digits. Any
 // other counts its last 6, which work only up to FFF, so 001801 is skipped. A
-// list may ask for a word after the ID, as in "MyMod.esp|000801 = raw". A line
-// that starts with ; or # is a comment, and a comment may follow the ID or the
-// word. Every fault is a line in the list's log, in the main log's words, and
-// nothing throws.
+// list may ask for a word after the ID, as in "MyMod.esp|000801 = raw". A list
+// whose lines end at the ID may also take a line that names a form list, as in
+// "Fallout4.esm|17C668 = form list", which stands for every form in that list
+// (List::formList). A line that starts with ; or # is a comment, and a comment
+// may follow the ID or the word. Every fault is a line in the list's log, in
+// the main log's words, and nothing throws.
 namespace hxef::ListFiles
 {
 	// What sets 1 list apart.
@@ -52,6 +54,15 @@ namespace hxef::ListFiles
 		// What the log adds after it skips an ID the game made, which lasts
 		// 1 save, such as what to name instead. Empty for nothing.
 		std::string_view madeHint{};
+
+		// The word that marks a line naming a form list, such as "form list",
+		// for a list whose lines end at the ID (word is empty):
+		// "Fallout4.esm|17C668 = form list". The reader hands such a line over
+		// with Line::list set, and the plugin reads the forms of the list
+		// itself, at each read, so a mod that adds to the list is followed. A
+		// line whose form is missing or is no form list is a fault. Empty for a
+		// list that takes no such line.
+		std::string_view formList{};
 	};
 
 	// A file's warnings. The first 10 go to the list's log and the rest are
@@ -79,6 +90,10 @@ namespace hxef::ListFiles
 		std::size_t      number;  // the first line is 1
 		RE::TESForm&     form;
 		std::string_view word;    // trimmed, empty for a list with no word
+
+		// The form list a List::formList line names, the same form as form,
+		// or nullptr for any other line.
+		const RE::BGSListForm* list = nullptr;
 	};
 
 	// 1 line whose plugin file is in the load order but whose form is not
@@ -167,6 +182,13 @@ namespace hxef::ListFiles
 	// The same with a Tally read before, for a caller that picks its line by
 	// that Tally, so the line and its numbers come from 1 read.
 	[[nodiscard]] std::string Counted(Text::Key a_line, const Tally& a_tally);
+
+	// The ids of the main page's line that counts the folders of
+	// Options::listFolders, as the marker "@hxef lists <group>" writes them:
+	// the hidden switch, on while their last reads took a line or left one
+	// out, and the grey line.
+	inline constexpr std::string_view LINES_SHOWN_ID = "lists:Any";
+	inline constexpr std::string_view LINES_ID = "lists.line";
 
 	// Words a list file's summary and lines share.
 

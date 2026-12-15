@@ -4,6 +4,7 @@
 #include "hxef/ListFiles.h"
 #include "hxef/Log.h"
 #include "hxef/Parts.h"
+#include "hxef/Plugin.h"
 #include "hxef/Runtime.h"
 #include "Text/Lines.h"
 
@@ -14,7 +15,8 @@
 #include <string_view>
 
 // The lines of the MCM page by their id, the library's own lines of a main
-// page among them, the Lock settings button's lines, and the names of parts
+// page among them, the list files line of Options::listFolders too, the Lock
+// settings button's lines, and the names of parts
 // and settings the page and the main log use. Text.h says where the other
 // functions are, and Translations.cpp picks the player's language.
 namespace hxef::Text
@@ -69,6 +71,12 @@ namespace hxef::Text
 				const auto skipped = line.tallySkipped && tally.Skipped() > 0;
 				return ListFiles::Counted(skipped ? *line.tallySkipped : line.line, tally);
 			}
+		}
+		// The list files line of the marker @hxef lists, for a plugin that
+		// names its folders.
+		if (const auto folders = Given().listFolders; a_id == ListFiles::LINES_ID && !folders.empty()) {
+			const auto tally = ListFiles::Last(folders);
+			return ListFiles::Counted(tally.Skipped() > 0 ? LIST_FILES_SKIPPED_LINE : LIST_FILES_LINE, tally);
 		}
 		// The help names the main log and its folder, CSFT.log in F4SE\CSFT.
 		if (key == LOG_LEVEL_ID) {

@@ -1,5 +1,7 @@
 #include "hxef/Vanilla.h"
 
+#include <utility>
+
 namespace hxef::Vanilla
 {
 	namespace
@@ -106,5 +108,20 @@ namespace hxef::Vanilla
 		if (const auto* rads = RadsValue(); rads && a_rads > 0.0F) {
 			a_actor.ModActorValue(RE::ACTOR_VALUE_MODIFIER::kDamage, *rads, a_rads);
 		}
+	}
+
+	bool HasPerk(RE::Actor& a_actor, const RE::BGSPerk& a_perk)
+	{
+		auto* const perk = const_cast<RE::BGSPerk*>(&a_perk);
+		const auto  entry = std::to_underlying(RE::SCRIPT_OUTPUT::kScript_HasPerk);
+		auto* const condition = RE::SCRIPT_FUNCTION::GetScriptFunctions()[entry].conditionFunction;
+		if (!condition) {
+			return a_actor.GetPerkRank(perk) != 0;
+		}
+		RE::ConditionCheckParams params;
+		params.actionRef = &a_actor;
+		float result = 0.0F;
+		condition(params, perk, nullptr, result);
+		return result != 0.0F;
 	}
 }

@@ -143,6 +143,10 @@ namespace hxef::Mcm
 			Answer(a_params, *shows);
 			return;
 		}
+		if (const auto shows = ListsShows(a_id)) {
+			Answer(a_params, *shows);
+			return;
+		}
 		const auto* on = Settings::SwitchById(a_id);
 		if (!on) {
 			Unknown(a_id);
@@ -222,7 +226,7 @@ namespace hxef::Mcm
 		}
 		Owe(on->section, on->key, Settings::Word(before), Settings::Word(value), Settings::Word(on->GetValueDefault()));
 		if (value != before) {
-			Followed(*on);
+			HoldAndFollow(*on);
 		}
 		Answer(a_params, true);
 	}
@@ -275,7 +279,7 @@ namespace hxef::Mcm
 			whole->SetValue(value);
 			Owe(whole->section, whole->key, Settings::Word(before), Settings::Word(value), Settings::Word(whole->GetValueDefault()));
 			if (value != before) {
-				Followed(*whole);
+				HoldAndFollow(*whole);
 			}
 			Answer(a_params, true);
 			return;
@@ -332,7 +336,7 @@ namespace hxef::Mcm
 		number->SetValue(value);
 		Owe(number->section, number->key, Settings::Word(before), Settings::Word(value), Settings::Word(number->GetValueDefault()));
 		if (value != before) {
-			Followed(*number);
+			HoldAndFollow(*number);
 		}
 		Answer(a_params, true);
 	}
@@ -341,7 +345,8 @@ namespace hxef::Mcm
 	// draws every line as htmlText, names and section titles too, so each is
 	// escaped. A grey row, a button and the plugin's own words come as html
 	// already, see PluginText. A line of Text::PageLines that asks for grey
-	// is drawn as the grey rows are.
+	// is drawn as the grey rows are, and so is the list files line of
+	// Options::listFolders.
 	void GetFullName(const Params& a_params, std::string_view a_id)
 	{
 		std::string text;
@@ -356,7 +361,7 @@ namespace hxef::Mcm
 		} else if (auto lock = LockText(a_id)) {
 			text = std::move(*lock);
 		} else {
-			const auto grey = std::ranges::any_of(Text::PageLines(), [a_id](const Text::PageLine& a_line) { return a_line.grey && a_line.id == a_id; });
+			const auto grey = std::ranges::any_of(Text::PageLines(), [a_id](const Text::PageLine& a_line) { return a_line.grey && a_line.id == a_id; }) || ListsGrey(a_id);
 			const auto line = Flash::HtmlEscaped(Text::MenuLine(a_id));
 			text = grey ? Grey(line) : line;
 			if (text.empty()) {

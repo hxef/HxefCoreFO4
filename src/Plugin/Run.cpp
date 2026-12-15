@@ -341,6 +341,12 @@ namespace hxef
 		// The one entry point for the menu movies. F4SE takes one registration per
 		// plugin, and only while the plugin loads.
 		Movies::Install();
+
+		// After the Settings line as typed, with 1 line for each number held
+		// and the line again, see Options::holdNumbers.
+		if (a_options.holdNumbers && Settings::HoldInRange() > 0) {
+			Settings::ReportLine(false);
+		}
 		return true;
 	}
 }

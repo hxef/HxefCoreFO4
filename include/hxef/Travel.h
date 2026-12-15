@@ -10,6 +10,16 @@
 // or coc makes.
 namespace hxef::Travel
 {
+	// The ref's cell. A far ref has no parent cell while its cell is not
+	// loaded, and vanilla's own GetWorldspace then asks the saved one.
+	[[nodiscard]] const RE::TESObjectCELL* CellOf(const RE::TESObjectREFR& a_ref);
+
+	// The ref's worldspace, nothing for a ref inside.
+	[[nodiscard]] RE::TESWorldSpace* WorldOf(const RE::TESObjectREFR& a_ref);
+
+	// The cell's worldspace, nothing for a cell inside or no cell.
+	[[nodiscard]] RE::TESWorldSpace* WorldOf(const RE::TESObjectCELL* a_cell);
+
 	// A marker with a heading and no 3D, vanilla's XMarkerHeading (Fallout4.esm
 	// 0x34), at a_point in a_world facing a_heading, for vanilla's travel to
 	// land on. Empty when it cannot be made or does not stand in a_world.

@@ -315,14 +315,14 @@ namespace hxef::Patch
 		REX::INFO("{:s}", a_line);
 	}
 
-	Together::Together(Part a_part, bool a_everyCall)
+	Together::Together(Part a_part, bool a_everyCall, bool a_waits)
 	{
 		const std::scoped_lock l{ g_lock };
 		if (g_depth++ == 0) {
 			g_together = NewSet();
 			g_togetherPart = a_part;
 			if (g_together) {
-				Mark(g_together, !a_everyCall, a_everyCall);
+				Mark(g_together, !a_everyCall && a_waits, a_everyCall);
 			}
 		}
 		set = g_together;

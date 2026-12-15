@@ -134,6 +134,24 @@ namespace hxef
 		// entry in name order.
 		std::span<const std::string_view> presetsOrder{};
 
+		// The list folders of the plugin's that the main page's line counts
+		// together, each as ListFiles::List::folder names it, such as
+		// { "Exclude" }. With them the marker "@hxef lists <group>" of
+		// config.json shows "List files read: 2, entries: 131." while their
+		// last reads took a line or left one out, and the library answers its
+		// hidden switch lists:Any and its line lists.line, see
+		// xmake/texts.lua. A PageLines row of the plugin's with the id
+		// lists.line still wins. Empty for a page with no such line.
+		std::span<const std::string_view> listFolders{};
+
+		// Whether every number is held within its MCM row's ends in memory,
+		// as Settings::HoldInRange does, so a number typed past an end in an
+		// ini, a preset file or a script reads as that end: once as Run ends,
+		// with the Settings line again when it held any, and at each change
+		// the plugin's Mcm::Followed hears, just before it. The ini files keep
+		// what was typed. Off, nothing is held but by the plugin's own call.
+		bool holdNumbers = false;
+
 		// What the plugin says a failed menu movie costs it, each the end of
 		// a main log line after "so ", without the full stop. Each names all
 		// that is lost, the library's part too. Empty for the library's words.

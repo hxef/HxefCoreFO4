@@ -176,8 +176,9 @@ namespace hxef::Text
 	// the key from it. Then the library's own lines of a main page, for an id
 	// the plugin's tables lack: version for "CSFT 1.0.0 on Fallout 4
 	// 1.11.240", Log for the Log title, sLogLevel for the name and help of the
-	// stepper iLogLevel:Log, and iLogFiles for those of the slider
-	// iLogFiles:Log, both of which Mcm/Bridge.cpp answers.
+	// stepper iLogLevel:Log, iLogFiles for those of the slider
+	// iLogFiles:Log, both of which Mcm/Bridge.cpp answers, and lists.line
+	// for the list files line of Options::listFolders.
 	[[nodiscard]] std::string MenuLine(std::string_view a_id);
 
 	// The lines of the Lock settings button, see Mcm.h: its name and help, the

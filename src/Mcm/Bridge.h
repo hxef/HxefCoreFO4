@@ -104,6 +104,19 @@ namespace hxef::Mcm
 	[[nodiscard]] std::optional<std::string> LockText(std::string_view a_id);
 	void                                     AddLock(Scaleform::GFx::Movie& a_movie, Scaleform::GFx::Value& a_plugin);
 
+	// Every change the plugin's Followed hears goes through this, in
+	// Held.cpp: a number is held within its row's ends first when
+	// Options::holdNumbers is on, then Followed hears it.
+	void HoldAndFollow(const Settings::Named& a_setting);
+
+	// The main page's line that counts the list files of
+	// Options::listFolders, in Lists.cpp: what its hidden switch lists:Any
+	// says, nothing for any other id or a plugin with no such folders, and
+	// whether a_id is that line, drawn grey, unless a line of the plugin's
+	// own PageLines has its id.
+	[[nodiscard]] std::optional<bool> ListsShows(std::string_view a_id);
+	[[nodiscard]] bool                ListsGrey(std::string_view a_id);
+
 	// The Preset rows of a plugin with Options::presets, in PresetRows.cpp,
 	// each nothing or false for any other id or a plugin without presets:
 	// whether a_id is 1 of the 3 hidden switches, changes:Presets,

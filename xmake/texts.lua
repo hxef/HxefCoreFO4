@@ -591,9 +591,9 @@ end
 -- The rows of a plugin's main page that the library answers, by the name a
 -- marker gives them. {name} is the plugin's short name, config.json's
 -- modName, and {plugin} the name F4SE knows it by. The numbers after the
--- marker's name fill {1} and {2}: the note's group, and the lock's groups
--- while unlocked and while locked. A row's second line onward is indented 2
--- more than the marker.
+-- marker's name fill {1} and {2}: the note's group, the list files line's
+-- group, and the lock's groups while unlocked and while locked. A row's
+-- second line onward is indented 2 more than the marker.
 local ROWS = {
     version = {
         '{ "type": "text", "text": "{name}|version", "textFromFormName": true }',
@@ -604,6 +604,15 @@ local ROWS = {
         '{ "type": "text", "html": true, "noTint": true, "groupCondition": {1},',
         '  "text": "{name}|parts.note", "textFromFormName": true,',
         '  "help": "{name}|parts.help", "helpFromFormName": true }',
+    },
+    -- The line that counts the list files, shown by its hidden switch while
+    -- their last reads took a line or left one out, see
+    -- Options::listFolders in include/hxef/Plugin.h.
+    lists = {
+        '{ "id": "lists:Any", "type": "hiddenSwitcher", "groupControl": {1},',
+        '  "valueOptions": { "sourceType": "ModSettingBool" } },',
+        '{ "type": "text", "html": true, "noTint": true, "groupCondition": {1},',
+        '  "text": "{name}|lists.line", "textFromFormName": true }',
     },
     lockswitches = {
         '{ "id": "LockSettings:Open", "type": "hiddenSwitcher", "groupControl": {1},',
@@ -789,7 +798,8 @@ end
 
 -- The MCM page a plugin ships, written into a_dest from its own a_file with
 -- the library's rows in place of each marker line: "@hxef version",
--- "@hxef note <group>", "@hxef lockswitches <open group> <shut group>",
+-- "@hxef note <group>", "@hxef lists <group>",
+-- "@hxef lockswitches <open group> <shut group>",
 -- "@hxef lock <open group> <shut group>", "@hxef log", "@hxef logtraces" or
 -- "@hxef presets <changes group> <own group> <about group> <shown groups>",
 -- the shown groups 0 or more, see presets_fills.

@@ -2,14 +2,12 @@
 
 #include "hxef/Events.h"
 #include "hxef/Runtime.h"
+#include "hxef/Waker.h"
 
 #include <algorithm>
 #include <atomic>
-#include <condition_variable>
-#include <exception>
 #include <mutex>
 #include <optional>
-#include <thread>
 #include <utility>
 
 namespace hxef::Events
@@ -44,12 +42,10 @@ namespace hxef::Events
 		struct State
 		{
 			std::mutex              lock;
-			std::condition_variable wake;
 			std::optional<Wait>     wait;
 			std::atomic<int>        loads{ 0 };  // every open and close of a loading screen since the last check
 			std::atomic<bool>       queued{ false };
 			std::atomic<bool>       known{ false };  // the 3 values below are found
-			std::atomic<bool>       noThread{ false };
 			std::uintptr_t          pending = 0;
 			std::uintptr_t          done = 0;
 			std::uintptr_t          asked = 0;
@@ -63,10 +59,15 @@ namespace hxef::Events
 			return *state;
 		}
 
-		bool Open(std::string_view a_menu)
+		void Check();
+
+		// Wakes Check while a task waits. Woken and put to sleep only under
+		// the state's lock, so it never sleeps while a task waits.
+		Waker& TheWaker()
 		{
-			const auto* ui = RE::UI::GetSingleton();
-			return ui && ui->GetMenuOpen(a_menu);
+			static auto* waker = new Waker{ CHECK_EVERY, [] { (void)LaterOnce(TheState().queued, Check); },
+				"No thread for the wait until a place shows, so such a task runs at once." };
+			return *waker;
 		}
 
 		// Whether the frame's jobs run: no menu pauses the game and the
@@ -138,7 +139,7 @@ namespace hxef::Events
 				}
 				auto&      wait = *state.wait;
 				const auto now = Clock::now();
-				const bool loading = Open("LoadingMenu"sv);
+				const bool loading = MenuOpen("LoadingMenu"sv);
 				const bool paused = !Runs();
 				// A loading screen sets the time of play back to 0.
 				if (state.loads.exchange(0) != 0 || loading) {
@@ -152,7 +153,7 @@ namespace hxef::Events
 					return;
 				}
 				shown.played = Seconds(wait.played);
-				shown.fader = Open("FaderMenu"sv);
+				shown.fader = MenuOpen("FaderMenu"sv);
 				ReadRound(shown);
 				const bool clear = !shown.fader && NoneLeft(shown);
 				if (!clear && wait.played < MOST_UNTIL_SHOWN) {
@@ -161,22 +162,10 @@ namespace hxef::Events
 				shown.why = clear ? Shown::Why::kShown : Shown::Why::kLimit;
 				task = std::move(wait.task);
 				state.wait.reset();
+				TheWaker().Sleep();
 			}
 			if (task) {
 				task(shown);
-			}
-		}
-
-		void Waking()
-		{
-			auto& state = TheState();
-			for (;;) {
-				{
-					std::unique_lock l{ state.lock };
-					state.wake.wait(l, [&] { return state.wait.has_value(); });
-				}
-				std::this_thread::sleep_for(CHECK_EVERY);
-				(void)LaterOnce(state.queued, Check);
 			}
 		}
 
@@ -201,18 +190,9 @@ namespace hxef::Events
 		auto&                             state = TheState();
 		std::function<void(const Shown&)> pushed;
 		Shown                             shown{ .why = Shown::Why::kPushed };
-		static std::once_flag started;
-		std::call_once(started, [&state] {
-			try {
-				std::thread{ Waking }.detach();
-			} catch (const std::exception&) {
-				REX::WARN("No thread for the wait until a place shows, so such a task runs at once.");
-				state.noThread.store(true);
-			}
-		});
-		if (state.noThread.load()) {
+		if (!TheWaker().Start()) {
 			Shown now{ .why = Shown::Why::kLimit };
-			now.fader = Open("FaderMenu"sv);
+			now.fader = MenuOpen("FaderMenu"sv);
 			ReadRound(now);
 			RunNow(std::move(a_task), now);
 			return;
@@ -225,13 +205,13 @@ namespace hxef::Events
 			}
 			state.loads.store(0);
 			state.wait = Wait{ .task = std::move(a_task), .played = {}, .last = Clock::now(), .held = false };
+			(void)TheWaker().Wake();
 		}
 		if (pushed) {
-			shown.fader = Open("FaderMenu"sv);
+			shown.fader = MenuOpen("FaderMenu"sv);
 			ReadRound(shown);
 			RunNow(std::move(pushed), shown);
 		}
-		state.wake.notify_one();
 	}
 
 	bool CancelShown()
@@ -240,7 +220,21 @@ namespace hxef::Events
 		const std::scoped_lock l{ state.lock };
 		const bool             waited = state.wait.has_value();
 		state.wait.reset();
+		TheWaker().Sleep();
 		return waited;
+	}
+
+	bool ShownWaits()
+	{
+		auto&                  state = TheState();
+		const std::scoped_lock l{ state.lock };
+		return state.wait.has_value();
+	}
+
+	bool MenuOpen(std::string_view a_menu)
+	{
+		const auto* ui = RE::UI::GetSingleton();
+		return ui && ui->GetMenuOpen(a_menu);
 	}
 
 	bool CheckShown()
