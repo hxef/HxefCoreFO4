@@ -4,6 +4,7 @@
 #include "hxef/Patch/Patch.h"
 
 #include <cstddef>
+#include <format>
 #include <functional>
 #include <optional>
 #include <string>
@@ -17,6 +18,13 @@ namespace hxef::Mcm
 	// MCM draws a noTint text entry white, so this colour shows as is.
 	// The tag quotes it with " as MCM's own html does.
 	inline constexpr std::string_view GREY = "#808080";
+
+	// a_escaped, html already, as the text of a grey row. Nothing stays
+	// nothing, so an empty row stays empty.
+	[[nodiscard]] inline std::string Grey(std::string_view a_escaped)
+	{
+		return a_escaped.empty() ? std::string{} : std::format("<font color=\"{:s}\">{:s}</font>", GREY, a_escaped);
+	}
 
 	// In Notes.cpp: what the hidden switches of the page's grey rows and of
 	// Hides() say, and what those grey rows read. a_id is iSaves:Free,

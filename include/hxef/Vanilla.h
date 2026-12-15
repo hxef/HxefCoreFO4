@@ -41,6 +41,20 @@ namespace hxef::Vanilla
 	[[nodiscard]] std::optional<std::int32_t> GameInt(std::string_view a_name);
 	[[nodiscard]] std::string_view            GameText(std::string_view a_name);
 
+	// The setting a_name of Fallout 4's own ini files, or nullptr when
+	// vanilla has none of that name or it is not of a_type. a_name is the
+	// whole name as the game spells it, with its ":Section" where it has one:
+	// "fKeyboardRepeatDelay:Controls", but "bSaveOnRest".
+	// The settings Fallout4Prefs.ini holds are looked at first, then those of
+	// Fallout4.ini with its custom file.
+	[[nodiscard]] RE::Setting* IniSetting(std::string_view a_name, RE::Setting::SETTING_TYPE a_type);
+
+	// Its value, read now, or nothing:
+	//
+	//   const auto delay = Vanilla::IniFloat("fKeyboardRepeatDelay:Controls"sv).value_or(0.3F);
+	[[nodiscard]] std::optional<bool>  IniSwitch(std::string_view a_name);
+	[[nodiscard]] std::optional<float> IniFloat(std::string_view a_name);
+
 	// -------------------------------------------------------------------
 	// The calendar
 	// -------------------------------------------------------------------

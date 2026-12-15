@@ -31,7 +31,7 @@ C++ namespace is `hxef`, and the public headers are in
   buttons, the grey lines about parts left to other mods, and the version line
   and Log detail of its main page. A plugin that names a lock switch also gets
   Lock settings there, which asks in vanilla's message box and then locks
-  every setting but Log detail until an ini edit and a game restart.
+  every setting but the Log rows until an ini edit and a game restart.
 * **Build modules.** [`xmake/texts.lua`](xmake/texts.lua) writes and checks
   the language keys, [`xmake/sources.lua`](xmake/sources.lua) records what a
   DLL was built from, [`xmake/version.lua`](xmake/version.lua) names the

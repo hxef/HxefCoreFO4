@@ -461,13 +461,20 @@ namespace hxef::Settings
 
 	namespace
 	{
-		// Holds a_number as Held reads it. True when that changed it.
+		// Holds a_number as Held reads it. True when that changed it. A
+		// float's -0 becomes 0 with no line of its own, so the Settings line
+		// and the MCM row read the 0 that Held gives.
 		template <class T>
 		bool Hold(Live<T>& a_number)
 		{
 			const auto typed = a_number.GetValue();
 			const auto read = a_number.Held();
 			if (read == typed) {
+				if constexpr (std::is_floating_point_v<T>) {
+					if (std::signbit(read) != std::signbit(typed)) {
+						a_number.SetValue(read);
+					}
+				}
 				return false;
 			}
 			if constexpr (std::is_floating_point_v<T>) {

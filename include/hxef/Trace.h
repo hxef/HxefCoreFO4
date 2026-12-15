@@ -171,7 +171,10 @@ namespace hxef::Trace
 		// wait in a list of the thread's own. Release writes the first
 		// a_lines in order, SIZE_MAX for all, and drops the rest. For the
 		// tries of a call that runs again until 1 counts, so the file shows
-		// only that try. Nothing waits while no thread holds.
+		// only that try. Nothing waits while no thread holds. A thread holds
+		// 1 file at a time, so a second Hold drops what the first kept. Lines
+		// that reach the held file by their tag wait too, and Once, First,
+		// Group, Count and Mark never wait.
 		static void Hold() { detail::Hold(File); }
 		static void Release(std::size_t a_lines) { detail::Release(a_lines); }
 	};

@@ -10,6 +10,7 @@
 
 #include <Scaleform/G/GFx_ASMovieRootBase.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <format>
@@ -123,7 +124,7 @@ namespace hxef::Mcm
 
 	void GetBool(const Params& a_params, std::string_view a_id)
 	{
-		if (HideOf(a_id) || IsPresetSwitch(a_id)) {
+		if (const auto* hide = HideOf(a_id); (hide && hide->keepsPage) || IsPresetSwitch(a_id)) {
 			KeepOpenPage(a_params.movie, a_id);
 		}
 		if (const auto shows = PresetShows(a_id)) {
@@ -236,7 +237,7 @@ namespace hxef::Mcm
 			return;
 		}
 		auto* whole = Settings::NumberById<std::int32_t>(a_id);
-		if (!whole && a_id == LOG_FILES_ID) {
+		if (a_id == LOG_FILES_ID) {
 			SetLogFiles(a_params);
 			return;
 		}
@@ -339,7 +340,8 @@ namespace hxef::Mcm
 	// An empty answer leaves MCM's own text, which is the id itself. MCM
 	// draws every line as htmlText, names and section titles too, so each is
 	// escaped. A grey row, a button and the plugin's own words come as html
-	// already, see PluginText.
+	// already, see PluginText. A line of Text::PageLines that asks for grey
+	// is drawn as the grey rows are.
 	void GetFullName(const Params& a_params, std::string_view a_id)
 	{
 		std::string text;
@@ -354,8 +356,9 @@ namespace hxef::Mcm
 		} else if (auto lock = LockText(a_id)) {
 			text = std::move(*lock);
 		} else {
-			const auto line = Text::MenuLine(a_id);
-			text = Flash::HtmlEscaped(line);
+			const auto grey = std::ranges::any_of(Text::PageLines(), [a_id](const Text::PageLine& a_line) { return a_line.grey && a_line.id == a_id; });
+			const auto line = Flash::HtmlEscaped(Text::MenuLine(a_id));
+			text = grey ? Grey(line) : line;
 			if (text.empty()) {
 				Unknown(std::format("{:s}|{:s}", Name(), a_id));
 			}

@@ -412,13 +412,13 @@ namespace hxef::Text
 	}
 
 	// Build points a line the file lacks at the English text itself, so the
-	// same address means the file has no such line. With no line of a_key's
-	// table read from a file, its texts are empty and the whole table is
-	// English, so it counts as English.
+	// same address means the file has no such line. With no file read, every
+	// table's texts are empty and every line is English, so it counts as
+	// English.
 	bool Translated(Key a_key)
 	{
 		const auto* table = TableNow();
-		return !table || table->code == "en" || table->texts[IndexOf(a_key.table)].empty() ||
+		return !table || table->code == "en" || std::ranges::all_of(table->texts, [](const auto& a_texts) { return a_texts.empty(); }) ||
 		       table->lines[IndexOf(a_key.table)][a_key.index] != InEnglish(a_key);
 	}
 

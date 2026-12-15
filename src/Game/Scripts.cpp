@@ -1,6 +1,6 @@
-#include "hxef/Papyrus.h"
+#include "hxef/Scripts.h"
 
-namespace hxef::Papyrus
+namespace hxef::Scripts
 {
 	RE::BSTSmartPointer<RE::BSScript::IVirtualMachine> Vm()
 	{

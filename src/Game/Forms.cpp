@@ -33,6 +33,6 @@ namespace hxef::Forms
 		if (!name.empty()) {
 			return std::format("{:s} [{:08X}]", name, a_form->GetFormID());
 		}
-		return std::format("{:s}[{:08X}]", a_nameless == Nameless::kQuestion ? "? "sv : ""sv, a_form->GetFormID());
+		return std::format("{:s}[{:08X}]", a_nameless == Nameless::kQuestion ? "? "sv : a_nameless == Nameless::kEmpty ? " "sv : ""sv, a_form->GetFormID());
 	}
 }

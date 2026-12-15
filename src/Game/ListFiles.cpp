@@ -2,6 +2,7 @@
 
 #include "hxef/Forms.h"
 #include "hxef/Ini.h"
+#include "hxef/Log.h"
 #include "hxef/Plugin.h"
 #include "hxef/Text.h"
 
@@ -17,6 +18,7 @@
 #include <ios>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -125,8 +127,9 @@ namespace hxef::ListFiles
 		}
 
 		// The files in the folder in name order, in any case, and none when
-		// there is no folder. Subfolders are not read.
-		std::vector<File> Files(const List& a_list)
+		// there is no folder. Subfolders are not read. A folder that cannot
+		// be read counts 1 fault in a_tally.
+		std::vector<File> Files(const List& a_list, Tally& a_tally)
 		{
 			std::vector<File>     files;
 			auto                  folder = Folders();
@@ -149,6 +152,7 @@ namespace hxef::ListFiles
 			// language and the main log is in English.
 			if (ec) {
 				Warn(a_list, std::format("{:s} could not be read (error {:d}), so {:s} {:s}.", a_list.folder, ec.value(), Name(), a_list.unread));
+				a_tally.faults++;
 				return {};
 			}
 			std::ranges::sort(files, {}, &File::order);
@@ -288,6 +292,7 @@ namespace hxef::ListFiles
 		{
 			Faults                                                faults{ a_list };
 			std::vector<std::pair<std::string_view, std::size_t>> missing;
+			std::size_t                                           skipped = 0;
 			const auto                                            lines = IniText::Lines(a_text);
 			for (std::size_t i = 0; i < lines.size(); i++) {
 				const auto line = i + 1;
@@ -299,6 +304,7 @@ namespace hxef::ListFiles
 				if (!item) {
 					faults.Add(std::format("{:s} line {:d} is not Plugin.esp|FormID{:s}{:s}, so {:s} skips it.", a_file.name, line,
 						a_list.word.empty() ? "" : " = ", a_list.word, Name()));
+					skipped++;
 					continue;
 				}
 				// The plugin's ID keeps the last 6 digits, so FF001234 would
@@ -306,18 +312,25 @@ namespace hxef::ListFiles
 				if (item->digits.size() == 8 && Made(item->id)) {
 					faults.Add(std::format("{:s} line {:d}: {:s} is a form the game made in 1 save, so {:s} skips it.{:s}{:s}",
 						a_file.name, line, item->digits, Name(), a_list.madeHint.empty() ? "" : " ", a_list.madeHint));
+					skipped++;
 					continue;
 				}
+				const auto before = faults.Count();
 				const auto place = PlaceOf(*item, a_file, line, static_cast<bool>(a_unloaded), faults, missing);
 				if (place.form) {
-					a_tally.lines++;
 					a_take({ a_file.name, line, *place.form, item->word }, faults);
 				} else if (place.plugin) {
-					a_tally.lines++;
 					a_unloaded({ a_file.name, line, *place.plugin, place.local, item->word }, faults);
 				}
+				// A line with a fault is skipped once, however many faults it
+				// gave, even one the caller took in part. Else it is taken.
+				if (faults.Count() > before) {
+					skipped++;
+				} else if (place.form || place.plugin) {
+					a_tally.lines++;
+				}
 			}
-			a_tally.faults += faults.Count();
+			a_tally.faults += skipped;
 
 			if (faults.Count() > MOST_FAULTS) {
 				Warn(a_list, std::format("{:s} has {:d} more faults, which the log leaves out.", a_file.name, faults.Count() - MOST_FAULTS));
@@ -350,13 +363,18 @@ namespace hxef::ListFiles
 		if (!g_dataHandler) {
 			return tally;
 		}
-		for (const auto& file : Files(a_list)) {
+		for (const auto& file : Files(a_list, tally)) {
 			if (Lowered(file.path.extension().native()) != L".ini") {
 				Info(a_list, std::format("{:s} is not an .ini file, so {:s} does not read it.", file.name, Name()));
 			} else if (const auto text = TextOf(a_list, file)) {
 				tally.files++;
 				ReadLines(a_list, file, *text, a_line, a_unloaded, tally);
-				a_done(file.name);
+				if (a_done) {
+					a_done(file.name);
+				}
+			} else {
+				// TextOf said why it skips the file.
+				tally.faults++;
 			}
 		}
 		Keep(a_list.folder, tally);
@@ -365,15 +383,36 @@ namespace hxef::ListFiles
 
 	Tally Last(std::string_view a_folder)
 	{
+		return Last(std::span{ &a_folder, 1 });
+	}
+
+	Tally Last(std::span<const std::string_view> a_folders)
+	{
 		const std::scoped_lock l{ g_talliesLock };
-		const auto             it = std::ranges::find(g_tallies, a_folder, &Kept::folder);
-		return it != g_tallies.end() ? it->tally : Tally{};
+		Tally                  sum;
+		for (const auto folder : a_folders) {
+			if (const auto it = std::ranges::find(g_tallies, folder, &Kept::folder); it != g_tallies.end()) {
+				sum += it->tally;
+			}
+		}
+		return sum;
 	}
 
 	std::string Counted(Text::Key a_line, std::string_view a_folder)
 	{
-		const auto [files, lines, faults, notLoaded] = Last(a_folder);
-		return Text::Say(a_line, files, lines, faults, notLoaded);
+		return Counted(a_line, std::span{ &a_folder, 1 });
+	}
+
+	std::string Counted(Text::Key a_line, std::span<const std::string_view> a_folders)
+	{
+		return Counted(a_line, Last(a_folders));
+	}
+
+	std::string Counted(Text::Key a_line, const Tally& a_tally)
+	{
+		const auto skipped = a_tally.Skipped();
+		const auto log = Log::MainName();
+		return Text::Say(a_line, a_tally.files, a_tally.lines, a_tally.faults, a_tally.notLoaded, skipped, log);
 	}
 
 	// -------------------------------------------------------------------

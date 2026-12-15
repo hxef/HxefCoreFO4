@@ -36,6 +36,24 @@ namespace hxef::Vanilla
 		return setting ? setting->GetString() : std::string_view{};
 	}
 
+	RE::Setting* IniSetting(std::string_view a_name, RE::Setting::SETTING_TYPE a_type)
+	{
+		auto* setting = RE::GetINISetting(a_name);
+		return setting && setting->GetType() == a_type ? setting : nullptr;
+	}
+
+	std::optional<bool> IniSwitch(std::string_view a_name)
+	{
+		const auto* setting = IniSetting(a_name, RE::Setting::SETTING_TYPE::kBinary);
+		return setting ? std::optional{ setting->GetBinary() } : std::nullopt;
+	}
+
+	std::optional<float> IniFloat(std::string_view a_name)
+	{
+		const auto* setting = IniSetting(a_name, RE::Setting::SETTING_TYPE::kFloat);
+		return setting ? std::optional{ setting->GetFloat() } : std::nullopt;
+	}
+
 	std::optional<float> DaysPassed()
 	{
 		const auto* calendar = RE::Calendar::GetSingleton();

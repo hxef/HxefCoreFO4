@@ -238,11 +238,11 @@ namespace hxef
 			}
 			// A plugin that throws while F4SE sends a message to every plugin
 			// stops that send for every listener after it, and F4SE says so
-			// only in f4se.log. kPostLoad comes before kPostPostLoad at every
-			// start, so the first message that shows kPostPostLoad never came
-			// is kGameDataReady. Install runs there, late, as game threads run,
-			// before anything of the data load, so the plugin is not left
-			// unpatched and silent for the whole session.
+			// only in f4se.log. A throw at kPostLoad also loses kPostPostLoad.
+			// The library checks at the first kGameDataReady, and Install runs
+			// there, late, as game threads run, before anything of the data
+			// load, so the plugin is not left unpatched and silent for the
+			// whole session.
 			if (a_msg->type == F4SE::MessagingInterface::kGameDataReady && !g_installBegan.load()) {
 				REX::WARN("F4SE never said that every plugin has loaded (PostPostLoad), since another plugin broke F4SE's start, see \"exception occurred while loading plugins\" in f4se.log. So {:s} patches the game now, late.",
 					Name());
@@ -277,7 +277,11 @@ namespace hxef
 	// No save name is longer than a Windows path, 260.
 	std::string_view SaveName(const F4SE::MessagingInterface::Message& a_msg)
 	{
-		const auto* name = static_cast<const char*>(a_msg.data);
+		// kPostLoadGame's data is a bool, so only these 4 carry a name.
+		using Type = F4SE::MessagingInterface;
+		const auto named = a_msg.type == Type::kPreLoadGame || a_msg.type == Type::kPreSaveGame ||
+		                   a_msg.type == Type::kPostSaveGame || a_msg.type == Type::kDeleteGame;
+		const auto* name = named ? static_cast<const char*>(a_msg.data) : nullptr;
 		if (!name) {
 			return "an unnamed save"sv;
 		}

@@ -125,6 +125,12 @@ namespace hxef::Mcm
 	bool                                                  PresetPageWork(Scaleform::GFx::Value& a_entries);
 	void                                                  AddPresetButtons(Scaleform::GFx::Movie& a_movie, Scaleform::GFx::Value& a_plugin);
 
+	// A value the page sent or got back, for a log line: true or false, a
+	// text in quotes, a number, a list in brackets, else nothing. With
+	// a_short a number is printed as {:g}, and any other value as a number.
+	// In Mcm.cpp.
+	[[nodiscard]] std::string Shown(const Scaleform::GFx::Value& a_value, bool a_short = false);
+
 	// While the plugin's settings are locked, answers a change from the page
 	// with false, says so in 1 debug line by the ini key a_key, or the id of a
 	// number or text field of the plugin's own, and has the page drawn again,

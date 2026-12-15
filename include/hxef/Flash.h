@@ -210,7 +210,9 @@ namespace hxef::Flash
 	// Has a_handler called at every a_event of a_movie's stage, _root.stage,
 	// each frame by default. Writes nothing, so each caller says what a
 	// failure costs in its own words. a_stage, when given, gets the stage.
+	// a_userData is handed to a_handler's calls. With a_priority the
+	// listener runs before those of a lower one, such as 1 before the
+	// default 0, or INT32_MIN after every other.
 	Heard Listen(Scaleform::GFx::Movie& a_movie, Scaleform::GFx::FunctionHandler& a_handler, const char* a_event = "enterFrame",
-		Value* a_stage = nullptr);
+		Value* a_stage = nullptr, void* a_userData = nullptr, std::optional<std::int32_t> a_priority = std::nullopt);
 }
-

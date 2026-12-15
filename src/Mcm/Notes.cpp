@@ -207,16 +207,13 @@ namespace hxef::Mcm
 	namespace
 	{
 		// The lines as 1 grey html text, or nothing for no lines.
-		std::string Grey(const std::vector<std::string>& a_lines)
+		std::string GreyLines(const std::vector<std::string>& a_lines)
 		{
-			if (a_lines.empty()) {
-				return {};
-			}
 			std::string text;
 			for (const auto& line : a_lines) {
 				text += text.empty() ? Flash::HtmlEscaped(line) : "<br>" + Flash::HtmlEscaped(line);
 			}
-			return std::format("<font color=\"{:s}\">{:s}</font>", GREY, text);
+			return Grey(text);
 		}
 	}
 
@@ -257,9 +254,9 @@ namespace hxef::Mcm
 		}
 		const auto key = a_id.substr(0, a_id.size() - NOTE.size());
 		if (key == PARTS) {
-			return Grey(TopLines());
+			return GreyLines(TopLines());
 		}
 		const auto* lead = LeadFor(key);
-		return lead ? std::optional{ Grey(BlockOf(*lead).lines) } : std::nullopt;
+		return lead ? std::optional{ GreyLines(BlockOf(*lead).lines) } : std::nullopt;
 	}
 }

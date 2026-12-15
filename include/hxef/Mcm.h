@@ -46,12 +46,16 @@ namespace hxef::Mcm
 	// Each has config.json's refreshMenu, so the rows hide and come back as it
 	// moves. rows are the settings of the rows it hides, as many as it has,
 	// which their block's note leaves out too. A row on 2 hides shows only
-	// while both do, as config.json joins their numbers with AND.
+	// while both do, as config.json joins their numbers with AND. MCM asking
+	// for a hide puts the left list's highlight back on the open page, with a
+	// trace line, unless keepsPage is false, so a plugin's own hidden switch
+	// that never did that hides its rows here too and keeps its trace words.
 	struct Hide
 	{
 		std::string_view                         id;
 		bool                                     (*shows)();
 		std::span<const Settings::Named* const> rows;
+		bool                                     keepsPage = true;
 	};
 
 	// The rows of a hide, for its table, a list that lives as long as the
@@ -83,9 +87,9 @@ namespace hxef::Mcm
 		void             (*press)();
 	};
 
-	// Defined by the plugin, optional. Every button of its pages, the same table every
-	// time, since a press finds its button by its place in it. Empty for
-	// none.
+	// Defined by the plugin, optional. Every button of its pages, the same
+	// table every time, since a press finds its button by its place in it.
+	// Empty for none.
 	[[nodiscard]] std::span<const Button> Buttons();
 
 	// Puts 1 function for each of Buttons on a_plugin, F4SE's object for the
@@ -110,16 +114,16 @@ namespace hxef::Mcm
 	// but these 3 and the rows config.json hides while locked. The lines
 	// are the library's, in its lang files, see Text::MenuLock.
 
-	// Defined by the plugin, optional. Its own answers: whether a hidden switch of a_id
-	// shows, asked before the library's, and the words of the line a_id,
-	// asked after a grey row's and a button's, each nothing for an id the
+	// Defined by the plugin, optional. Its own answers: whether a hidden switch
+	// of a_id shows, asked before the library's, and the words of the line
+	// a_id, asked after a grey row's and a button's, each nothing for an id the
 	// plugin leaves to the library. The words are html, as MCM draws every
 	// line, so the plugin escapes its own text, see Flash::HtmlEscaped.
 	[[nodiscard]] std::optional<bool>        PluginShows(std::string_view a_id);
 	[[nodiscard]] std::optional<std::string> PluginText(std::string_view a_id);
 
-	// Defined by the plugin, optional. Called after the page changed a_setting's value,
-	// for what the game keeps worked out from it.
+	// Defined by the plugin, optional. Called after the page changed
+	// a_setting's value, for what the game keeps worked out from it.
 	void Followed(const Settings::Named& a_setting);
 
 	// Where a change from the page goes instead of the custom ini, as a plugin
@@ -134,50 +138,62 @@ namespace hxef::Mcm
 		std::string           stands;     // whose value stands once the line goes, as the main log names it, see Settings::Drop
 	};
 
-	// Defined by the plugin, optional. Where the change of a_key under [a_section] goes,
-	// asked as it is written. a_fallback is the value at which its line goes
-	// from the custom ini, the base ini's. Nothing keeps it in the custom ini
-	// at a_fallback. Not asked for a plugin with presets, whose changes go
-	// where the pick says, see Presets::Target.
+	// Defined by the plugin, optional. Where the change of a_key under
+	// [a_section] goes, asked as it is written. a_fallback is the value at
+	// which its line goes from the custom ini, the base ini's. Nothing keeps it
+	// in the custom ini at a_fallback. Not asked for a plugin with presets,
+	// whose changes go where the pick says, see Presets::Target. Called while
+	// the owed changes are written, so it never calls WriteOwed.
 	[[nodiscard]] std::optional<Destination> PluginDestination(std::string_view a_section, std::string_view a_key, std::string_view a_fallback);
 
-	// Defined by the plugin, optional. Called after each change was written, or failed
-	// to be, into a_file, the custom ini or the file PluginDestination named.
-	// True when the page must be drawn again, as when the write changed what a
-	// row of the page shows.
+	// Defined by the plugin, optional. Called after each change was written, or
+	// failed to be, into a_file, the custom ini or the file PluginDestination
+	// named. True when the page must be drawn again, as when the write changed
+	// what a row of the page shows. Called while the owed changes are written,
+	// so it never calls WriteOwed.
 	[[nodiscard]] bool PluginWrote(const std::filesystem::path& a_file);
 
-	// Defined by the plugin, optional. The number the page shows for a_id, asked before
-	// any setting's, as a whole number or a float as the row asks: a slider
-	// shown from another point than its setting's, or a list's pick with no
-	// setting behind it. Nothing for an id the plugin leaves to the library.
-	// An id it answers with no setting behind it is its own, so a change of
-	// it goes to PluginSet whole.
+	// Defined by the plugin, optional. The number the page shows for a_id,
+	// asked before any setting's, as a whole number or a float as the row asks:
+	// a slider shown from another point than its setting's, or a list's pick
+	// with no setting behind it. Nothing for an id the plugin leaves to the
+	// library. An id it answers with no setting behind it is its own, so a
+	// change of it goes to PluginSet whole. It is asked again at each such
+	// change to learn that, so it answers every time and cheaply.
 	[[nodiscard]] std::optional<double> PluginValue(std::string_view a_id);
 
-	// Defined by the plugin, optional. A change of the number a_id from the page, a_value
-	// as the page sent it, asked once the lock let it through. For a setting,
-	// nothing has the library set a_value, which the plugin may change first,
-	// and an answer ends the change with that answer. For a number of the
-	// plugin's own, see PluginValue, the answer is the page's, false for
-	// nothing.
+	// Defined by the plugin, optional. A change of the number a_id from the
+	// page, a_value as the page sent it, asked once the lock let it through.
+	// For a setting: change a_value or not and return nothing, and the library
+	// sets it. Return true or false and the library sets nothing and answers
+	// the page with it. For a number of the plugin's own, see PluginValue, the
+	// answer is the page's, false for nothing.
 	[[nodiscard]] std::optional<bool> PluginSet(std::string_view a_id, double& a_value);
 
-	// Defined by the plugin, optional. Its work on a_entries, MCM's rows of the open
-	// page, every frame while a page of the plugin's shows, such as the live
-	// ends of a slider or the words of a row. True when it changed a row, so
-	// the list is drawn again. It runs while the settings are locked too,
+	// Defined by the plugin, optional. Its work on a_entries, MCM's rows of the
+	// open page, every frame while a page of the plugin's shows, such as the
+	// live ends of a slider or the words of a row. True when it changed a row,
+	// so the list is drawn again. It runs while the settings are locked too,
 	// since it changes no setting.
 	bool PluginPageWork(Scaleform::GFx::Value& a_entries);
 
-	// Defined by the plugin, optional. Its text fields and dropdown lists, asked only
-	// while Options::mcmTexts is on: the text a_id's field opens with, the
-	// text typed into it once Enter is pressed, and the entries of the list
-	// a_id, which config.json names as <name>|<id>. Nothing for an id the
-	// plugin does not know. A field PluginString answers is the plugin's, and
-	// while the settings are locked a typed text is refused before
-	// PluginSetString sees it, see the Lock settings button above. The
-	// answer to a typed text is the page's, false for nothing.
+	// Writes a_html as the words of the text row of a_entries whose
+	// config.json id is a_id, when the row reads otherwise. MCM asks a text
+	// row's words only as it builds the page, so a line that changes while
+	// the page shows, such as a grey line that follows a slider, is written
+	// this way from PluginPageWork each frame. True when it wrote, which
+	// PluginPageWork then returns so the list is drawn again. False for a page
+	// without the row.
+	bool RowText(Scaleform::GFx::Value& a_entries, std::string_view a_id, std::string_view a_html);
+
+	// Defined by the plugin, optional. Its text fields and dropdown lists,
+	// asked only while Options::mcmTexts is on: the text a_id's field opens
+	// with, the text typed into it once Enter is pressed, and the entries of
+	// the list a_id, which config.json names as <name>|<id>. Nothing for an id
+	// the plugin does not know. A field PluginString answers is the plugin's,
+	// and while the settings are locked a typed text is refused before
+	// PluginSetString sees it, see the Lock settings button above. The answer
+	// to a typed text is the page's, false for nothing.
 	[[nodiscard]] std::optional<std::string>              PluginString(std::string_view a_id);
 	[[nodiscard]] std::optional<bool>                     PluginSetString(std::string_view a_id, std::string_view a_typed);
 	[[nodiscard]] std::optional<std::vector<std::string>> PluginList(std::string_view a_id);

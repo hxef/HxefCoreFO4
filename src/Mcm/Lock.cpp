@@ -51,24 +51,19 @@ namespace hxef::Mcm
 		constexpr std::string_view SHUT_ID = "LockSettings:Shut"sv;
 		constexpr std::string_view LINE = ".line"sv;
 
-		// The box starts on CANCEL, so an Enter or a gamepad's A pressed by
-		// mistake locks nothing.
-		constexpr std::uint32_t CANCEL_BUTTON = 1;
-
 		// -------------------------------------------------------------------
 		// The button and its box
 		// -------------------------------------------------------------------
 
-		// LOCK, after the box. Every change still owed lands in the file
-		// first, so the file holds the page as it was locked. The key is
-		// written as 1, as its help tells the player to write 0.
-		void DoLock()
+		// LOCK, after the box. Confirm writes every change still owed first,
+		// so the file holds the page as it was locked. The key is written as
+		// 1, as its help tells the player to write 0.
+		bool DoLock()
 		{
 			auto* lock = Settings::LockSwitch();
-			if (!lock || Settings::Locked()) {
-				return;
+			if (!lock) {
+				return false;
 			}
-			WriteOwed("lock");
 			Settings::Lock();
 			lock->SetValue(true);
 			const auto kept = Settings::Keep(lock->section, lock->key, "1");
@@ -78,26 +73,13 @@ namespace hxef::Mcm
 				REX::WARN("{:s} could not keep {:s}=1, so {:s}'s settings stay locked only until the game quits.", file, lock->key, Name());
 			}
 			Settings::ReportLine(false);
-			RefreshSoon();
+			return true;
 		}
 
-		// Button 0, LOCK, locks. CANCEL, Tab and Escape change nothing.
-		class Answered final : public Box::Callback
-		{
-		public:
-			F4_HEAP_REDEFINE_NEW(Answered);
-
-		private:
-			void Answer(std::uint8_t a_button) override
-			{
-				if (a_button == 0) {
-					DoLock();
-				}
-			}
-		};
-
-		// A press while locked comes from a page drawn before the lock, and
-		// one while the box is up or waiting opens no second box.
+		// A press while locked comes from a page drawn before the lock. The
+		// box is Box::Confirm's, which opens no second box and starts on
+		// CANCEL. LOCK locks as the box closes, CANCEL, Tab and Escape change
+		// nothing.
 		class Pressed final : public Scaleform::GFx::FunctionHandler
 		{
 		public:
@@ -108,13 +90,11 @@ namespace hxef::Mcm
 					RefreshSoon();
 					return;
 				}
-				if (Box::AnyAsked()) {
-					Trace::Line("menu", "MCM's {:s} button finds {:s}'s box open, so nothing more opens", LOCK_ID, Name());
-					return;
-				}
-				Trace::Line("menu", "MCM's {:s} button asks first", LOCK_ID);
-				const auto body = Text::MenuLock(Text::LockLine::kBox);
-				Box::Ask("", body.c_str(), { Text::MenuLock(Text::LockLine::kButton), Box::CANCEL_WORD }, new Answered, CANCEL_BUTTON);
+				Box::Confirm({ .button = LOCK_ID,
+								 .body = Text::MenuLock(Text::LockLine::kBox),
+								 .yes = Text::MenuLock(Text::LockLine::kButton),
+								 .owed = "lock"sv },
+					DoLock);
 			}
 		};
 
@@ -122,19 +102,6 @@ namespace hxef::Mcm
 
 		// Said once a session, since the movie loads at every pause.
 		std::atomic<bool> g_warned{ false };
-
-		// a_value as the debug line of a refused change shows it, a typed text
-		// in quotes.
-		std::string Shown(const Value& a_value)
-		{
-			if (a_value.IsBoolean()) {
-				return a_value.GetBoolean() ? "true" : "false";
-			}
-			if (a_value.IsString()) {
-				return std::format("\"{:s}\"", a_value.GetString() ? a_value.GetString() : "");
-			}
-			return std::format("{:g}", Flash::AsNumber(a_value));
-		}
 
 		// -------------------------------------------------------------------
 		// The greyed rows
@@ -339,7 +306,7 @@ namespace hxef::Mcm
 			return Flash::HtmlEscaped(Text::MenuLock(Text::LockLine::kHelp));
 		}
 		if (rest == LINE) {
-			return std::format("<font color=\"{:s}\">{:s}</font>", GREY, Flash::HtmlEscaped(Text::MenuLock(Text::LockLine::kLine)));
+			return Grey(Flash::HtmlEscaped(Text::MenuLock(Text::LockLine::kLine)));
 		}
 		return std::nullopt;
 	}
@@ -363,7 +330,7 @@ namespace hxef::Mcm
 		if (!Settings::Locked()) {
 			return false;
 		}
-		const auto sent = a_params.argCount > 2 ? Shown(a_params.args[2]) : std::string{ "nothing" };
+		const auto sent = a_params.argCount > 2 ? Shown(a_params.args[2], true) : std::string{ "nothing" };
 		REX::DEBUG("The MCM page's change of {:s} to {:s} is refused, as {:s}'s settings are locked.", a_key, sent, Name());
 		RefreshSoon();
 		Answer(a_params, false);

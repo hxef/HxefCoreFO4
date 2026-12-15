@@ -263,8 +263,8 @@ namespace hxef::Patch
 		std::size_t      menu;
 	};
 
-	// Defined by the plugin, optional. Either may be empty, and both are empty for a
-	// plugin with no such place. At most 8 menus.
+	// Defined by the plugin, optional. Either may be empty, and both are empty
+	// for a plugin with no such place. At most 8 menus.
 	[[nodiscard]] std::span<const WaitMenu>  WaitMenus();
 	[[nodiscard]] std::span<const WaitPlace> WaitPlaces();
 }

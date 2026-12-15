@@ -174,14 +174,17 @@ namespace hxef::Presets
 			}
 			std::ranges::sort(files, [&](const auto& a_lhs, const auto& a_rhs) { return ListsBefore(a_lhs, a_rhs, a_shippedFirst); });
 
-			// Default.ini and <name>_Default.ini, a file over 1 MB and the second
-			// of 2 files that list under 1 name go, each with its line. The
-			// order puts such files side by side, the 1 that stays first.
+			// A file that lists under the Default entry's name, Default.ini and
+			// <name>_Default.ini, a file over 1 MB and the second of 2 files
+			// that list under 1 name go, each with its line. The order puts
+			// such files side by side, the 1 that stays first.
+			std::wstring defaultName;
+			REX::UTF8_TO_UTF16(DefaultName(), defaultName);
 			std::vector<std::filesystem::path> kept;
 			for (const auto& file : files) {
 				const auto name = LogName(file);
-				if (SameFile(Unprefixed(WideStem(file)), L"Default")) {
-					a_out.lines.push_back({ true, std::format("{:s} is not read, since Default is {:s}'s own values. Rename it to use it.", name, BaseName()) });
+				if (SameFile(Unprefixed(WideStem(file)), defaultName)) {
+					a_out.lines.push_back({ true, std::format("{:s} is not read, since {:s} is {:s}'s own values. Rename it to use it.", name, DefaultName(), BaseName()) });
 					continue;
 				}
 				const auto size = std::filesystem::file_size(file, ec);

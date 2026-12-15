@@ -9,7 +9,6 @@
 #include "hxef/Presets.h"
 #include "hxef/Settings.h"
 #include "hxef/Text.h"
-#include "hxef/Trace.h"
 
 #include <Scaleform/G/GFx_ASMovieRootBase.h>
 
@@ -69,10 +68,12 @@ namespace hxef::Mcm
 		// The words
 		// -------------------------------------------------------------------
 
-		// Default in the player's language, the list's first entry.
+		// The Default entry's name: Options::presetsDefaultName as it is, or
+		// Default in the player's language.
 		std::string DefaultWord()
 		{
-			return Text::Pick(Text::PRESET_DEFAULT);
+			const auto name = Given().presetsDefaultName;
+			return name.empty() ? std::string{ Text::Pick(Text::PRESET_DEFAULT) } : std::string{ name };
 		}
 
 		// A line of the plugin's own by its key, or empty when its en.ini
@@ -113,8 +114,8 @@ namespace hxef::Mcm
 		BuiltAbout g_about;
 
 		// MCM asks a text row's words once as it builds the page and never at
-		// a refresh, so AboutRow writes the line on the row each time it
-		// changes. It changes with a pick, a reset, a delete, a save or the
+		// a refresh, so PresetPageWork writes the line on the row through
+		// RowText each time it changes. It changes with a pick, a reset, a delete, a save or the
 		// language.
 		std::string AboutLine()
 		{
@@ -126,7 +127,7 @@ namespace hxef::Mcm
 				return g_about.line;
 			}
 			const auto text = Presets::AboutCut(AboutText(Presets::Unprefixed(about.stem), about.kind == Presets::Kind::kOriginal, about.text));
-			g_about.line = text.empty() ? std::string{} : std::format("<font color=\"{:s}\">{:s}</font>", GREY, Flash::HtmlEscaped(text));
+			g_about.line = Grey(Flash::HtmlEscaped(text));
 			g_about.about = std::move(about);
 			g_about.code = code;
 			g_about.built = true;
@@ -147,8 +148,19 @@ namespace hxef::Mcm
 		// The buttons
 		// -------------------------------------------------------------------
 
-		// The picked preset's name without (Custom), Default in the player's
-		// language.
+		// The plugin hears each setting a preset action changed, and may hold
+		// a number to its MCM row's ends there. The Settings line follows, so
+		// it shows each number as held.
+		void Heard(const Presets::Changed& a_changed)
+		{
+			for (const auto* setting : a_changed) {
+				Followed(*setting);
+			}
+			Settings::ReportLine(false);
+		}
+
+		// The picked preset's name without (Custom), DefaultWord for
+		// Default.
 		std::string PickedShown()
 		{
 			return Presets::PickedStem().empty() ? DefaultWord() : Presets::PickedName();
@@ -161,8 +173,8 @@ namespace hxef::Mcm
 			if (Presets::PickedStem() != a_stem || !Presets::PickedHasChanges()) {
 				return false;
 			}
-			for (const auto* setting : Presets::Reset()) {
-				Followed(*setting);
+			if (const auto changed = Presets::Reset()) {
+				Heard(*changed);
 			}
 			return true;
 		}
@@ -180,9 +192,7 @@ namespace hxef::Mcm
 				Box::Tell(Text::Say(Text::PRESET_DELETE_FAILED, name, Log::MainName()));
 				return false;
 			}
-			for (const auto* setting : *changed) {
-				Followed(*setting);
-			}
+			Heard(*changed);
 			return true;
 		}
 
@@ -193,10 +203,10 @@ namespace hxef::Mcm
 			kDelete,
 		};
 
-		// Each asks first in the plugin's box, RESET or DELETE then CANCEL,
-		// and the yes runs as an F4SE task, so a box it opens queues after
-		// this one. While the settings are locked the press is refused, as
-		// every button of the plugin's is.
+		// Each asks first in the plugin's box, RESET or DELETE then CANCEL
+		// with the highlight on CANCEL, and the yes runs as an F4SE task, so
+		// a box it opens queues after this one. While the settings are locked
+		// the press is refused, as every button of the plugin's is.
 		class Pressed final : public Scaleform::GFx::FunctionHandler
 		{
 		public:
@@ -216,7 +226,7 @@ namespace hxef::Mcm
 									 .yes = Box::RESET_WORD, .owed = "reset"sv, .when = Box::Yes::kAsTask },
 						[stem] { return Reset(stem); });
 				} else {
-					Box::Confirm({ .button = "Delete preset"sv, .about = name, .body = Text::Say(Text::PRESET_DELETE_BODY, name),
+					Box::Confirm({ .button = "Delete preset"sv, .about = name, .body = Text::Say(Text::PRESET_DELETE_BODY, name, DefaultWord()),
 									 .yes = Box::DELETE_WORD, .owed = "delete"sv, .when = Box::Yes::kAsTask },
 						[stem] { return Delete(stem); });
 				}
@@ -307,7 +317,7 @@ namespace hxef::Mcm
 		} else if (id == RESET_BUTTON) {
 			text = pick(Text::PRESET_RESET_NAME, Text::PRESET_RESET_HELP);
 		} else if (id == DELETE_BUTTON) {
-			text = pick(Text::PRESET_DELETE_NAME, Text::PRESET_DELETE_HELP);
+			text = help ? Text::Say(Text::PRESET_DELETE_HELP, DefaultWord()) : std::string{ Text::Pick(Text::PRESET_DELETE_NAME) };
 		} else if (id == DESCRIBE_LINE) {
 			text = pick(Text::PRESET_DESCRIBE_NAME, Text::PRESET_DESCRIBE_HELP);
 		} else if (id == SAVE_LINE) {
@@ -343,8 +353,8 @@ namespace hxef::Mcm
 			return true;
 		}
 		WriteOwed("pick");
-		for (const auto* setting : Presets::Pick(static_cast<std::size_t>(std::lround(place)))) {
-			Followed(*setting);
+		if (const auto changed = Presets::Pick(static_cast<std::size_t>(std::lround(place)))) {
+			Heard(*changed);
 		}
 		Answer(a_params, true);
 		return true;
@@ -371,7 +381,7 @@ namespace hxef::Mcm
 		return a_id == DESCRIBE_ID ? Describe(a_typed) : Save(a_typed);
 	}
 
-	// Default in the player's language, and Default or a shipped preset the
+	// The Default entry by DefaultWord, and Default or a shipped preset the
 	// player changed with (Custom).
 	std::optional<std::vector<std::string>> PresetList(std::string_view a_id)
 	{
@@ -388,26 +398,7 @@ namespace hxef::Mcm
 
 	bool PresetPageWork(Value& a_entries)
 	{
-		if (!Given().presets) {
-			return false;
-		}
-		const auto count = a_entries.GetArraySize();
-		for (std::uint32_t i = 0; i < count; i++) {
-			Value entry;
-			Value id;
-			if (!a_entries.GetElement(i, &entry) || !entry.IsObject() || !entry.GetMember("id"sv, &id) || !id.IsString() || !id.GetString() ||
-				id.GetString() != ABOUT_LINE) {
-				continue;
-			}
-			const auto line = AboutWords();
-			if (Flash::String(entry, "text"sv) == line) {
-				return false;
-			}
-			entry.SetMember("text"sv, Value(std::string_view{ line }));
-			Trace::Line("menu", "MCM row {:s} now reads {:s}", ABOUT_LINE, line);
-			return true;
-		}
-		return false;
+		return Given().presets && RowText(a_entries, ABOUT_LINE, AboutWords());
 	}
 
 	void AddPresetButtons(Scaleform::GFx::Movie& a_movie, Value& a_plugin)

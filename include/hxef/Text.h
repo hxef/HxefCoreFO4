@@ -136,41 +136,42 @@ namespace hxef::Text
 		Key                    help;
 	};
 
-	// A section title of the page by its id, such as Saving.
-	struct Section
-	{
-		std::string_view id;
-		Key              title;
-	};
-
-	// Defined by the plugin, optional. Every option of its page, in the ini's order, and
-	// every section title.
+	// Defined by the plugin, optional. Every option of its page, in the ini's
+	// order.
 	[[nodiscard]] std::span<const MenuRow> MenuRows();
-	[[nodiscard]] std::span<const Section> MenuSections();
 
 	// A line of the page with no setting behind it, such as the grey line at
-	// the top of a page, by its id in config.json without <name>|. With
-	// tally, the folder of a list file as ListFiles::List names it, its line
-	// is filled with what the last read of that list found, see
-	// ListFiles::Counted.
+	// the top of a page or a section title, by its id in config.json without
+	// <name>|. With tally, the folders of list files as ListFiles::List names
+	// them, a list that lives as long as the game, its line is filled with
+	// what the last reads of those lists found together, see
+	// ListFiles::Counted. While they left lines out, tallySkipped is the line
+	// in its place, when given, so 1 line can end at the count and the other
+	// can name the log. A row that shows only while there is something to
+	// say takes a hide whose shows asks ListFiles::Last(folders).Any(). With
+	// grey the line is drawn in the grey of the library's own grey rows, for
+	// a line that tells and sets nothing.
 	struct PageLine
 	{
-		std::string_view id;
-		Key              line;
-		std::string_view tally{};
+		std::string_view                  id;
+		Key                               line;
+		std::span<const std::string_view> tally{};
+		std::optional<Key>                tallySkipped{};
+		bool                              grey = false;
 	};
 
 	// Defined by the plugin, optional. Every such line of its pages, such as
-	// { "Containers.line", CONTAINERS_LINE } or
-	// { "Exclude.line", EXCLUDE_LINE, "Exclude" }.
+	// { "Saving", SAVING_TITLE }, { "Containers.line", CONTAINERS_LINE } or
+	// { "lists.line", LISTS_LINE, LISTS, LISTS_SKIPPED_LINE, true }, with
+	// constexpr std::array LISTS{ "Exclude"sv, "Wear"sv }.
 	[[nodiscard]] std::span<const PageLine> PageLines();
 
 	// What a help line's id adds to its setting's key on the MCM page.
 	inline constexpr std::string_view MENU_HELP = ".help";
 
 	// A line of the MCM page by its id: a setting's key for its name, the key
-	// and MENU_HELP for its help, a section's id for its title, a PageLines
-	// id for its line. Empty for an id it does not know. Each row of MenuRows
+	// and MENU_HELP for its help, a PageLines id for its line or section
+	// title. Empty for an id it does not know. Each row of MenuRows
 	// points at its setting and takes
 	// the key from it. Then the library's own lines of a main page, for an id
 	// the plugin's tables lack: version for "CSFT 1.0.0 on Fallout 4
@@ -221,10 +222,10 @@ namespace hxef::Text
 		Key   words;
 	};
 
-	// Defined by the plugin, optional. The names of its pieces shown by a name of their
-	// own, and the phrases a setting's sentence says in place of a piece's
-	// name, after "no effect on" and after "Still changes" or "Still works
-	// for". Either may be empty.
+	// Defined by the plugin, optional. The names of its pieces shown by a name
+	// of their own, and the phrases a setting's sentence says in place of a
+	// piece's name, after "no effect on" and after "Still changes" or "Still
+	// works for". Either may be empty.
 	[[nodiscard]] std::span<const PieceWords> PieceNameRows();
 	[[nodiscard]] std::span<const PieceWords> PiecePhrases();
 

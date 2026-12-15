@@ -60,14 +60,14 @@ namespace hxef::Text
 			}
 			return row.name ? Pick(*row.name) : PartName(PartOf(*row.setting));
 		}
-		for (const auto& section : MenuSections()) {
-			if (!help && section.id == a_id) {
-				return Pick(section.title);
-			}
-		}
 		for (const auto& line : PageLines()) {
 			if (line.id == a_id) {
-				return line.tally.empty() ? std::string{ Pick(line.line) } : ListFiles::Counted(line.line, line.tally);
+				if (line.tally.empty()) {
+					return std::string{ Pick(line.line) };
+				}
+				const auto tally = ListFiles::Last(line.tally);
+				const auto skipped = line.tallySkipped && tally.Skipped() > 0;
+				return ListFiles::Counted(skipped ? *line.tallySkipped : line.line, tally);
 			}
 		}
 		// The help names the main log and its folder, CSFT.log in F4SE\CSFT.

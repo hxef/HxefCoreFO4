@@ -93,16 +93,6 @@ namespace hxef::Box
 {
 	namespace
 	{
-		// OK only, so any answer is the end.
-		class Told final : public Callback
-		{
-		public:
-			F4_HEAP_REDEFINE_NEW(Told);
-
-		private:
-			void Answer(std::uint8_t) override {}
-		};
-
 		// Button 0 says yes, any other cancels. The lock is read again where
 		// the yes runs, since the page may have been locked meanwhile.
 		class Confirmed final : public Callback
@@ -138,11 +128,6 @@ namespace hxef::Box
 			std::function<bool()> apply;
 			Yes                   when;
 		};
-	}
-
-	void Tell(const std::string& a_body)
-	{
-		Ask("", a_body.c_str(), { OK_WORD }, new Told);
 	}
 
 	void Confirm(const Question& a_question, std::function<bool()> a_apply)

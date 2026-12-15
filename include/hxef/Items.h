@@ -13,8 +13,8 @@ namespace hxef::Items
 	// list's read lock, as vanilla reads it. Gives a_work's answer, or true
 	// for a work that answers nothing. a_work must not change the list or
 	// wait for another lock. False, and a_work never runs, when a_ref has no
-	// inventory list or holds no a_object. The list keeps 1 entry per
-	// object, so the first one found is the entry.
+	// inventory list or holds no a_object. It stops at the first entry of
+	// a_object, see Count for all of them.
 	template <class Work>
 	bool Entry(const RE::TESObjectREFR& a_ref, const RE::TESBoundObject& a_object, Work&& a_work)
 	{
@@ -37,12 +37,22 @@ namespace hxef::Items
 		return false;
 	}
 
-	// How many of a_object a_ref holds, all its stacks together, read as
-	// Entry reads it. 0 with no inventory list or no entry.
+	// How many of a_object a_ref holds, every stack of every entry of it
+	// added up under the list's read lock. 0 with no inventory list or no
+	// entry.
 	[[nodiscard]] inline std::uint32_t Count(const RE::TESObjectREFR& a_ref, const RE::TESBoundObject& a_object)
 	{
-		std::uint32_t count = 0;
-		Entry(a_ref, a_object, [&](const RE::BGSInventoryItem& a_item) { count = a_item.GetCount(); });
+		auto* list = a_ref.inventoryList;
+		if (!list) {
+			return 0;
+		}
+		std::uint32_t            count = 0;
+		const RE::BSAutoReadLock l{ list->rwLock };
+		for (const auto& item : list->data) {
+			if (item.object == &a_object) {
+				count += item.GetCount();
+			}
+		}
 		return count;
 	}
 

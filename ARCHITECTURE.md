@@ -33,18 +33,19 @@ include/hxef/
   Forms.h                  the data handler, a form of a plugin file by ID with or without a warning, a vanilla default object's form, a form's ID, a ref's extra data of 1 type, and a form named in a log line
   Feature.h                the shape of a feature, its 4 moments, the plugin's list of them and the checks on that list
   Runtime.h                the game version the plugin runs on, 1.11.240 or OG, and the log's line about it
-  Events.h                 a game event sink registered once, a task handed to F4SE's queue, and a moment kept across threads
-  Vanilla.h                vanilla's names, game settings, calendar, Survival, the player's workbenches and settlers, and Rads
-  Papyrus.h                the script VM, the script a form is bound to, a script's property or variable as a number, and a call with 1 argument
+  Events.h                 a game event sink registered once, a task handed to F4SE's queue, as often as asked or at most once, and a moment kept across threads with the wait it starts
+  Vanilla.h                vanilla's names, game settings, the settings of Fallout 4's own ini files, calendar, Survival, the player's workbenches and settlers, and Rads
+  Scripts.h                the script VM, the script a form is bound to, a script's property or variable as a number, and a call with 1 argument
   Save.h                   a save being applied, a game that records no change now, a mark a thread raises for a call, a change recorded before it is written, and the forced record
-  Snapshot.h               a table measured from the load order that other threads read while it is measured again, and its Unload
-  ListFiles.h              the lists a mod ships in a folder of the plugin's, 1 form a line, read with every fault in the log and counted, and a line of the plugin's own filled with the last count, for its MCM page
+  Snapshot.h               a table measured from the load order that other threads read while it is measured again, emptied by a feature's Unload
+  ListFiles.h              the lists a mod ships in a folder of the plugin's, 1 form a line, read with every fault in the log and counted, and a line of the plugin's own filled with the last count of 1 list or of several added up, for its MCM page
   Items.h                  the entry of 1 object in a ref's inventory, read under the list's lock, how many of it the ref holds, whether a list is the player's, the essential actor that holds a list, and a trader's merchant chest
-  Presets.h                the named sets of the plugin's settings its main page picks from: Default, the shipped files in MCM_Presets, the player's own and their changes in its Custom folder, the pick kept as [Presets] sPreset
+  Presets.h                the named sets of the plugin's settings its main page picks from: Default under its own name or the plugin's, the shipped files in MCM_Presets in name order or the plugin's, the player's own and their changes in its Custom folder, the pick kept as [Presets] sPreset
   Settings.h               every switch and number as a Live value with its MCM row's ends, the plugin's 1 list of them, a value as the ini writes it, the 2 ini files and the plugin's own reading after them, the Settings line from the plugin's list, a setting set and kept as a page change, the reset to defaults and the log level
   Ini.h                    1 key changed in an ini file's text, every other line kept
   Text.h                   the 2 key tables, the player's language and whether its file has a line, the MCM page's lines, those with no setting behind them among them, and the words for parts left to other mods
   Utf8.h                   reading UTF-8 text 1 letter at a time
+  Hash.h                   the fixed 64 bit FNV-1a over a text's bytes or over whole numbers 1 at a time, the same in every build, never std::hash
   Log.h                    the main log, the plugin's other logs and the logs of the game starts before, as many as iLogFiles keeps, the milliseconds a piece of work took, and a warning said once
   Trace.h                  the trace logs, for lines that arrive in floods, and a file's lines held by 1 thread
   Parts.h                  the plugin's parts and pieces, the place table and its search, what each setting works through, and piece lists joined while compiling
@@ -53,7 +54,7 @@ include/hxef/
     Site.h                 where a call site or a table slot is on 1.11.240 and on OG
     Link.h                 what a hook hands on to, and whether it acts now
     Report.h               which pieces of each part are off and why
-  Mcm.h                    the settings page in the Mod Configuration Menu, its hides, its buttons, Lock settings, the file a change goes in, and the plugin's own numbers, text fields, lists and page work
+  Mcm.h                    the settings page in the Mod Configuration Menu, its hides, its buttons, Lock settings, the file a change goes in, and the plugin's own numbers, text fields, lists and page work, and a text row's words written while its page shows
   Box.h                    a question in vanilla's message box, the button it starts on or none, Tab and Escape on it, the box under a message box mod, the room its rows have, vanilla's button words, a box with OK only, and an MCM button's yes or cancel box
   Hud.h                    the line at the HUD's top left, with vanilla's sound, throttle and warning, and a hold against a held key
   Movies.h                 the 1 entry point for Fallout 4's menu movies, and the plugin's work for each before and after the main menu's recheck
@@ -124,12 +125,12 @@ src/
     TopList.cpp            the grey list on the plugin's main page
     Fit.cpp                how tall a grey row may be, and a row cut to fit
     PresetRows.cpp         the Preset rows of a plugin with presets: the list and its pick, the grey line under it, the 2 text fields, Reset preset and Delete preset with their boxes, the 3 hidden switches and the rows' words
-    Layout.cpp             MCM's list in None mode while the plugin's page shows, its pages out of the left list while the master switch is off, the list filled again after its rows change, and MCM's refresh of the page
+    Layout.cpp             MCM's list in None mode while the plugin's page shows, its pages out of the left list while the master switch is off, the list filled again after its rows change, a text row's words written while the page shows, and MCM's refresh of the page
 
   Game/
     Vanilla.cpp            the reads of Vanilla.h
     Forms.cpp              a form named in a log line
-    Papyrus.cpp            the script VM and a value as a number
+    Scripts.cpp            the script VM and a value as a number
     Save.cpp               the reads and the forced record of Save.h
     Items.cpp              who holds an inventory list, and a trader's merchant chest
     ListFiles.cpp          the list files read and their forms found, and the last count of each list, declared in ListFiles.h
@@ -181,11 +182,11 @@ hxef/Plugin.h       OnMessage, OnLoadRecheck, OnMainMenu
 hxef/Parts.h        PiecesAt, SettingLinks
 hxef/Settings.h     EverySetting, Gates, Numbers, EverySwitch, MasterSwitch, LockSwitch, SettingsLine,
                     OnSettingsRead, OnSettingsReport, PluginFileName
-hxef/Text.h         MenuRows, MenuSections, PageLines, PieceNameRows, PiecePhrases, SideLines
+hxef/Text.h         MenuRows, PageLines, PieceNameRows, PiecePhrases, SideLines
 hxef/Patch/Patch.h  WaitMenus, WaitPlaces
 hxef/Mcm.h          Hides, PluginShows, PluginText, Followed, PluginDestination, PluginWrote, PluginValue,
                     PluginSet, PluginPageWork, PluginString, PluginSetString, PluginList, Buttons
-hxef/Movies.h       OnMovie, OnMovieRecheck
+hxef/Movies.h       OnMovieRecheck
 ```
 
 The library's own answer to each optional hook is empty: no work, an empty
@@ -195,6 +196,20 @@ plugin's `EverySetting`, its 1 list of every setting, so a plugin that lists
 its settings there writes none of the 3. Each sits alone in a file of `src/Empty`, so the linker takes it
 from the library only when the plugin's own files define none. A plugin that
 defines the hook keeps its own, with no clash.
+
+This holds for hooks in the plugin's own object files. `add_deps` with
+lld-link puts the library ahead of the plugin's objects on the link line, so
+the linker meets each object's calls in order: an object that calls a hook
+before the object that defines it is read pulls the library's empty answer
+in too, and the link stops on a duplicate symbol. So a plugin's own code calls
+the function its hook answers from, never the hook itself, nor an inline
+function of the library that calls an optional hook, such as
+`Settings::MasterOn` and `Settings::NumberById`. Never put a hook in a static library of the
+plugin's own, and never link with `/WHOLEARCHIVE` or `/FORCE:MULTIPLE`. Define
+each hook by its full name, such as `std::string hxef::Settings::SettingsLine()`,
+never inside a `namespace hxef::Settings` block, so the compiler refuses a hook
+whose name or parameters match no declaration, where the library's empty
+answer would link in silence.
 
 `hxef/Parts.h` has a consteval check for each table, `PartsInOrder`,
 `PiecesInOrder`, `NeedsAbove`, `PartsShown`, `NamesOnce`, `LinksOnce`,
@@ -224,9 +239,9 @@ A feature is a namespace with up to 4 entry points and 1 row of the plugin's
    after every full reset. `Text::Load` runs just before it.
 3. **Unload**, just before a full reset deletes every form, in reverse order.
 4. **OnMovieLoaded**, for every menu movie the game loads, through
-   `src/UI/Movies.cpp`, after the plugin's `OnMovie`. The plugin's
-   `OnMovieRecheck` runs before the library's own work for a movie and again
-   after the main or pause menu's recheck.
+   `src/UI/Movies.cpp`. The plugin's `OnMovieRecheck` runs before the
+   library's own work for a movie and again after the main or pause menu's
+   recheck, its 1 hook after the recheck.
 
 Every F4SE message reaches the plugin's `OnMessage` twice, before and after the
 library's own work for it. At a save load or a new game `OnLoadRecheck` runs
@@ -336,11 +351,15 @@ same id wins, and a plugin needs no code or text of its own for them. Its
 config.json may name these rows, the grey note pair and Lock settings' 4
 entries by a marker line, such as `@hxef note 19,`, and its ini the
 library's keys by `@hxef iLogFiles`, which `join_config` and `join_ini` of
-`xmake/texts.lua` fill as the files are staged.
+`xmake/texts.lua` fill as the files are staged. `join_config` stops on a group
+number that is not 1 to 30, the numbers MCM takes. `join_all` runs these 2
+and the join of the language files for a plugin with the usual `publish`
+folders, once for the build and once for the release.
 
-A line with no setting behind it, such as the grey line at the top of a page,
-is a row of the plugin's `PageLines`, its id and its key, which the library
-answers as it answers a section's title. A line whose words change as the
+A line with no setting behind it, such as the grey line at the top of a page
+or a section title, is a row of the plugin's `PageLines`, its id and its key,
+and its `grey` for a line drawn in the grey rows' colour.
+A line whose words change as the
 game runs is the plugin's `PluginText`.
 
 A number with no setting behind it, such as a list's pick, and a slider shown

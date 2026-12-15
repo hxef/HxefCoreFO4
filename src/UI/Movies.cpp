@@ -51,9 +51,6 @@ namespace hxef::Movies
 			// background and the presses it takes.
 			Box::OnMovieLoaded(*a_movie, file);
 
-			// The plugin's own work for each movie, whatever the switches say.
-			OnMovie(*a_movie, file, a_plugin);
-
 			for (const auto& feature : Features()) {
 				// A row left to another mod adds nothing, so nothing it adds
 				// runs without the hooks it works with.

@@ -7,9 +7,11 @@
 #include "hxef/Trace.h"
 
 #include <cstdint>
+#include <format>
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // The plugin's boxes, Tab and Escape on them, and asking. What the box does in
@@ -28,6 +30,22 @@ namespace hxef::Box
 		std::mutex          g_askedLock;
 		std::vector<Asked>  g_asked;
 		std::uint64_t       g_lastNumber = 0;
+
+		// The names Install patches its 2 places by.
+		constexpr std::string_view KEYS_PLACE = "box keys"sv;
+		constexpr std::string_view PAUSE_PLACE = "box pause key"sv;
+	}
+
+	// Another mod that keeps these places only costs the 2 keys, never the
+	// box or its answer.
+	std::string_view KeysTail(std::string_view a_what, bool a_written)
+	{
+		if (a_what != KEYS_PLACE && a_what != PAUSE_PLACE) {
+			return {};
+		}
+		static const std::string kept = std::format(" Tab and Escape close {:s}'s box as its CANCEL button does.", Name());
+		static const std::string unwritten = std::format(" Tab and Escape may not close {:s}'s box then, but its CANCEL button does.", Name());
+		return a_written ? kept : unwritten;
 	}
 
 	std::optional<Asked> Find(const RE::IMessageBoxCallback* a_callback)
@@ -173,10 +191,10 @@ namespace hxef::Box
 	// Both places belong to the part of the row that runs this.
 	void Install()
 	{
-		const auto keys = Patch::PatchSlot(RE::MessageBoxMenu::VTABLE[0], { 0x0F, 0x0F }, OnButtonEventReleaseHk, "box keys", NO_PART, true,
-			&g_keysLink);
-		const auto pause = Patch::PatchSlot(RE::VTABLE::MenuOpenHandler[0], { 0x01, 0x01 }, PauseShouldHandleEventHk, "box pause key", NO_PART,
-			true, &g_pauseLink);
+		const auto keys = Patch::PatchSlot(RE::MessageBoxMenu::VTABLE[0], { 0x0F, 0x0F }, OnButtonEventReleaseHk, KEYS_PLACE.data(), NO_PART,
+			true, &g_keysLink);
+		const auto pause = Patch::PatchSlot(RE::VTABLE::MenuOpenHandler[0], { 0x01, 0x01 }, PauseShouldHandleEventHk, PAUSE_PLACE.data(),
+			NO_PART, true, &g_pauseLink);
 		_OnButtonEventRelease = keys.value_or(0);
 		_PauseShouldHandleEvent = pause.value_or(0);
 		if (keys && pause) {
@@ -254,5 +272,23 @@ namespace hxef::Box
 		// box goes through the function underneath, which counts nothing. The
 		// box is modal and shows even when the box before it said the same.
 		messages->QueueMessage(a_title, a_body, a_callback, RE::WARNING_TYPES::kDefault, &buttons, true, false, wayOut);
+	}
+
+	namespace
+	{
+		// OK only, so any answer is the end.
+		class Told final : public Callback
+		{
+		public:
+			F4_HEAP_REDEFINE_NEW(Told);
+
+		private:
+			void Answer(std::uint8_t) override {}
+		};
+	}
+
+	void Tell(const std::string& a_body)
+	{
+		Ask("", a_body.c_str(), { OK_WORD }, new Told);
 	}
 }

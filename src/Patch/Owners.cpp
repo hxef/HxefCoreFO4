@@ -1,5 +1,6 @@
 #include "Patch/Ledger.h"
 
+#include "UI/BoxAsked.h"
 #include "hxef/Feature.h"
 #include "hxef/Runtime.h"
 #include "hxef/Text.h"
@@ -113,12 +114,16 @@ namespace hxef::Patch
 		}
 		// What a part's hooks do beyond the trace logs comes from the
 		// plugin's hooks, so a place the plugin never wrote has its unwritten
-		// sentence, see PartRow.
+		// sentence, see PartRow. The box's 2 keys have the library's words
+		// when the row gives none.
 		if (const auto* row = RowOfPart(a_place.part)) {
 			const auto own = a_place.size == 0 ? row->unwritten : row->kept;
 			if (!own.empty()) {
 				return own;
 			}
+		}
+		if (const auto keys = Box::KeysTail(a_place.what, a_place.size != 0); !keys.empty()) {
+			return keys;
 		}
 		return " It only feeds the bug report logs, so play is not affected."sv;
 	}

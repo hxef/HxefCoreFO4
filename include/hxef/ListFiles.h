@@ -93,15 +93,34 @@ namespace hxef::ListFiles
 	};
 
 	// What 1 Read found in all files of the folder together: the .ini files
-	// it read, the lines it handed on, the faults it logged, a fault the
-	// caller added in its own work among them, and the lines of plugin files
-	// not in the load order, which change nothing.
+	// it read, the lines the caller took, the lines with a fault (a fault the
+	// caller added in its own work and a file or folder it could not read
+	// among them), and the lines of plugin files not in the load order, which
+	// change nothing. A line with a fault counts once under faults, however
+	// many faults it gave, even one the caller took in part.
 	struct Tally
 	{
 		std::size_t files = 0;
 		std::size_t lines = 0;
 		std::size_t faults = 0;
 		std::size_t notLoaded = 0;
+
+		// The lines the read left out, of both kinds. A file or folder that
+		// could not be read counts as 1, however many lines it holds.
+		[[nodiscard]] constexpr std::size_t Skipped() const noexcept { return faults + notLoaded; }
+
+		// Whether a line about the read has anything to say: a line taken or
+		// left out. Files that hold no line say nothing.
+		[[nodiscard]] constexpr bool Any() const noexcept { return lines > 0 || Skipped() > 0; }
+
+		constexpr Tally& operator+=(const Tally& a_other) noexcept
+		{
+			files += a_other.files;
+			lines += a_other.lines;
+			faults += a_other.faults;
+			notLoaded += a_other.notLoaded;
+			return *this;
+		}
 	};
 
 	// Reads every .ini file in a_list's folder in name order. a_line gets each
@@ -109,8 +128,8 @@ namespace hxef::ListFiles
 	// An 8 digit ID that starts with FF is a form the game made, so the log
 	// skips its line before it looks for the plugin file. After a file's
 	// lines, the log gets its faults past the first 10 and its plugin files
-	// missing from the load order, then a_done gets the file's name for its
-	// own summary. Reads nothing while the folder is missing or empty, or
+	// missing from the load order, then a_done, when given, gets the file's
+	// name for its own summary. Reads nothing while the folder is missing or empty, or
 	// before the game data has loaded.
 	Tally Read(const List& a_list, const std::function<void(const Line&, Faults&)>& a_line,
 		const std::function<void(std::string_view)>& a_done);
@@ -124,14 +143,30 @@ namespace hxef::ListFiles
 	// names it, or all 0 before any Read of it.
 	[[nodiscard]] Tally Last(std::string_view a_folder);
 
+	// The last Tallies of a_folders added up, for a plugin that says 1 line
+	// about all its lists:
+	//
+	//   constexpr std::array LISTS{ "Exclude"sv, "Wear"sv, "Food"sv };
+	//   const auto shows = ListFiles::Last(LISTS).Any();
+	[[nodiscard]] Tally Last(std::span<const std::string_view> a_folders);
+
 	// a_line, a line of the plugin's own, in the player's language with the
-	// last Tally of a_folder filled into its slots: {0} the files read, {1}
-	// the lines handed on, {2} the faults and {3} the lines of plugin files
-	// not in the load order. Each line takes the slots it needs, so the
-	// plugin words its own, such as "Exclude lists: {0} files, {1} items,
-	// {2} faults." A row of Text::PageLines with its tally set to the folder
-	// shows it as 1 line of the MCM page.
+	// last Tally of a_folder, or of a_folders added up, filled into its
+	// slots: {0} the files read, {1} the lines taken, {2} the lines with a
+	// fault, {3} the lines of plugin files not in the load order, {4} the
+	// lines left out, which is {2} and {3} together, and {5} the main log's
+	// file name.
+	// In {2} and {4} a file or folder that could not be read counts as 1.
+	// Each line takes the slots it needs, so the plugin words its own, such
+	// as "{0} list files read, {1} entries, {4} lines skipped. {5} names
+	// them." A row of Text::PageLines with its tally set shows it as 1 line
+	// of the MCM page.
 	[[nodiscard]] std::string Counted(Text::Key a_line, std::string_view a_folder);
+	[[nodiscard]] std::string Counted(Text::Key a_line, std::span<const std::string_view> a_folders);
+
+	// The same with a Tally read before, for a caller that picks its line by
+	// that Tally, so the line and its numbers come from 1 read.
+	[[nodiscard]] std::string Counted(Text::Key a_line, const Tally& a_tally);
 
 	// Words a list file's summary and lines share.
 

@@ -8,8 +8,9 @@
 // Reads and calls on vanilla's Papyrus scripts: the script VM, the script a
 // form is bound to, a property or variable as a number, and a call with 1
 // argument. Every read gives nothing where the script has no such thing, as
-// a mod's script under a vanilla name may not.
-namespace hxef::Papyrus
+// a mod's script under a vanilla name may not. Named Scripts, not Papyrus,
+// since a plugin may have a namespace Papyrus of its own for its script API.
+namespace hxef::Scripts
 {
 	// The script VM, nothing without it.
 	[[nodiscard]] RE::BSTSmartPointer<RE::BSScript::IVirtualMachine> Vm();
@@ -19,7 +20,7 @@ namespace hxef::Papyrus
 	// with the save. a_allowConst is the VM's own lookup flag, which the
 	// caller keeps.
 	template <class T>
-	[[nodiscard]] RE::BSTSmartPointer<RE::BSScript::Object> BoundScript(const RE::BSScript::IVirtualMachine& a_vm, const T& a_form,
+	[[nodiscard]] RE::BSTSmartPointer<RE::BSScript::Object> BoundScript(RE::BSScript::IVirtualMachine& a_vm, const T& a_form,
 		const char* a_script, bool a_allowConst)
 	{
 		const auto& policy = a_vm.GetObjectHandlePolicy();

@@ -82,6 +82,7 @@ namespace hxef::Forms
 	{
 		kQuestion,  // "? [0001EED7]"
 		kBare,      // "[0001EED7]"
+		kEmpty,     // " [0001EED7]", the empty name written as it is, as "{:s} [{:08X}]" writes it
 	};
 
 	// Which name Named gives a reference.

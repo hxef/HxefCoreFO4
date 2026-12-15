@@ -140,10 +140,10 @@ namespace hxef
 		return a_piece != NO_PIECE && RowOfPiece(a_piece).part == NO_PART;
 	}
 
-	// Defined by the plugin, optional. The pieces a place is now, by the name the place
-	// is patched with, "pause menu save". None for a place that only feeds the
-	// trace logs, and none for a place whose loss alone changes nothing a
-	// player sees.
+	// Defined by the plugin, optional. The pieces a place is now, by the name
+	// the place is patched with, "pause menu save". None for a place that only
+	// feeds the trace logs, and none for a place whose loss alone changes
+	// nothing a player sees.
 	[[nodiscard]] std::span<const Piece> PiecesAt(std::string_view a_what);
 
 	// One place by the name it is patched with, the pieces it is, and when
@@ -295,8 +295,8 @@ namespace hxef
 		Piece                  always{};  // NO_PIECE for none
 	};
 
-	// Defined by the plugin, optional. Every setting that works through a part, in the
-	// ini's order.
+	// Defined by the plugin, optional. Every setting that works through a part,
+	// in the ini's order.
 	[[nodiscard]] std::span<const SettingLink> SettingLinks();
 
 	// a_setting's row, or nullptr for one that works through no part.

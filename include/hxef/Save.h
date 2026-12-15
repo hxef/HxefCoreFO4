@@ -12,8 +12,9 @@
 namespace hxef::Save
 {
 	// Sets a thread local while alive and puts back what it held, however the
-	// call ends, so an inner call cannot clear an outer one's. A mark left up
-	// would change what every later call on that thread does for the rest of
+	// call ends, so an inner call cannot clear an outer one's. A mark of any
+	// kind, not only of saves, such as a console or restock mark. A mark left
+	// up would change what every later call on that thread does for the rest of
 	// the session.
 	template <class T>
 	class Scoped

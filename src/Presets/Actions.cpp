@@ -193,25 +193,25 @@ namespace hxef::Presets
 	// A pick
 	// -------------------------------------------------------------------
 
-	Changed Pick(std::size_t a_index)
+	std::optional<Changed> Pick(std::size_t a_index)
 	{
 		Changed changed;
 		{
 			auto& state = Now();
 			const std::scoped_lock l{ state.lock };
 			if (a_index >= state.shown.size()) {
-				return {};
+				return std::nullopt;
 			}
 			auto next = state.shown[a_index];
 			if (SameEntry(next, state.picked)) {
 				// The entry in play changes nothing, but Default picked again
 				// lets go of a preset the game start found gone.
 				const auto& [section, key] = Settings::PRESET_KEY;
-				if (next.kind == Kind::kDefault && !state.dangling.empty() && Settings::Drop(section, key)) {
-					REX::INFO("{:s} no longer picks the preset {:s}, so Default stays.", UserName(), state.dangling);
+				if (next.kind == Kind::kDefault && !state.dangling.empty() && Settings::Keep(section, key, {})) {
+					REX::INFO("{:s} no longer picks the preset {:s}, so {:s} stays.", UserName(), state.dangling, next.name);
 					state.dangling.clear();
 				}
-				return {};
+				return std::nullopt;
 			}
 
 			const auto old = ShownOf(state.picked);
@@ -224,7 +224,6 @@ namespace hxef::Presets
 			}
 			changed = applied.changed;
 		}
-		Settings::ReportLine(false);
 		return changed;
 	}
 
@@ -232,7 +231,7 @@ namespace hxef::Presets
 	// Reset preset and Delete preset
 	// -------------------------------------------------------------------
 
-	Changed Reset()
+	std::optional<Changed> Reset()
 	{
 		Changed changed;
 		{
@@ -240,7 +239,7 @@ namespace hxef::Presets
 			const std::scoped_lock l{ state.lock };
 			const auto picked = state.picked;
 			if (picked.kind == Kind::kOwn || picked.changed == 0) {
-				return {};
+				return std::nullopt;
 			}
 			const auto name = LogName(picked.changes);
 			Lines lines;
@@ -248,9 +247,9 @@ namespace hxef::Presets
 				// Every other line stays, sPreset and the UI page's keys too.
 				const auto dropped = Settings::DropAll(picked.changes, HeldNames());
 				if (!dropped) {
-					return {};
+					return std::nullopt;
 				}
-				lines.push_back({ false, std::format("Preset Default reset from the MCM page, so {:s} no longer sets {:s}.", UserName(), Count(*dropped, "setting")) });
+				lines.push_back({ false, std::format("Preset {:s} reset from the MCM page, so {:s} no longer sets {:s}.", picked.name, UserName(), Count(*dropped, "setting")) });
 			} else if (std::string reason; Remove(picked.changes, reason)) {
 				lines.push_back({ false, std::format("Preset {:s} reset from the MCM page. {:s}, which set {:s}, is removed.", picked.name, name, Count(picked.changed, "setting")) });
 			} else if (const auto dropped = Settings::DropAll(picked.changes, HeldNames())) {
@@ -259,7 +258,7 @@ namespace hxef::Presets
 				lines.push_back({ true, std::format("{:s} could not be removed ({:s}), so {:s} took its {:s} out of it instead.", name, reason, Name(), Count(*dropped, "setting")) });
 			} else {
 				REX::WARN("{:s} could not be removed ({:s}), so {:s} keeps your changes.", name, reason, picked.name);
-				return {};
+				return std::nullopt;
 			}
 
 			const auto applied = Apply(picked);
@@ -273,7 +272,6 @@ namespace hxef::Presets
 			Say(lines);
 			changed = applied.changed;
 		}
-		Settings::ReportLine(false);
 		return changed;
 	}
 
@@ -299,11 +297,10 @@ namespace hxef::Presets
 			// one fixed place to land.
 			const auto fallback = DefaultEntry();
 			const auto applied = Apply(fallback);
-			REX::INFO("Preset {:s} deleted from the MCM page. {:s} is removed, and Default is picked.", picked.name, name);
+			REX::INFO("Preset {:s} deleted from the MCM page. {:s} is removed, and {:s} is picked.", picked.name, name, fallback.name);
 			Take(state, fallback, applied);
 			changed = applied.changed;
 		}
-		Settings::ReportLine(false);
 		return changed;
 	}
 

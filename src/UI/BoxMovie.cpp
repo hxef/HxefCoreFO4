@@ -370,7 +370,7 @@ namespace hxef::Box
 			if (!Given().boxCost.empty()) {
 				return std::string{ Given().boxCost };
 			}
-			return std::format("{:s}'s boxes start on their first button, and a message box mod can draw them see-through or answer them with the press that opened them",
+			return std::format("{:s}'s boxes start on their first row, and a message box mod can draw them see-through or answer them with the press that opened them",
 				Name());
 		}
 	}

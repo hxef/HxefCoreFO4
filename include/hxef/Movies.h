@@ -13,9 +13,9 @@
 // back first, and the Settings line and the summary follow when what they say
 // changed, see Patch::Recheck, and the MCM page's buttons get their functions,
 // see Mcm::Buttons. The message box movie gets the button a box starts on,
-// its background and the presses it takes, see Box::OnMovieLoaded. Then
-// OnMovie, then every row's OnMovieLoaded. OnMovieRecheck runs first and again
-// between the recheck and the buttons.
+// its background and the presses it takes, see Box::OnMovieLoaded. Then every
+// row's OnMovieLoaded. OnMovieRecheck runs first and again between the recheck
+// and the buttons.
 namespace hxef::Movies
 {
 	// Registers with F4SE, which only accepts Scaleform registrations while the
@@ -30,18 +30,13 @@ namespace hxef::Movies
 	// none. It lives as long as the movie.
 	[[nodiscard]] std::string_view FileOf(const Scaleform::GFx::Movie& a_movie);
 
-	// Defined by the plugin, optional. Called for every movie as it loads, before any
-	// row's OnMovieLoaded and whatever the rows' switches say. a_plugin is
-	// F4SE's object for this plugin inside the movie, or nullptr. The library
-	// puts the MCM page's buttons there itself.
-	void OnMovie(Scaleform::GFx::Movie& a_movie, std::string_view a_file, Scaleform::GFx::Value* a_plugin);
-
-	// Defined by the plugin, optional. Called twice for every movie as it loads, whatever
-	// the rows' switches say: kBefore before the library's own work for it,
-	// kAfter once the main or pause menu's movie has been read back, before
-	// MCM's buttons are put on it. For any other movie kAfter comes at the same
-	// place, before the message box movie's work and OnMovie. So work the
-	// recheck must see goes before it, and work that needs what the recheck
-	// found goes after it.
+	// Defined by the plugin, optional. Called twice for every movie as it
+	// loads, whatever the rows' switches say: kBefore before the library's own
+	// work for it, kAfter once the main or pause menu's movie has been read
+	// back, before MCM's buttons are put on it. For any other movie kAfter
+	// comes at the same place, before the message box movie's work and any
+	// row's OnMovieLoaded. So work the recheck must see goes before it, and
+	// work that needs what the recheck found goes after it. kAfter is the 1
+	// hook after the recheck.
 	void OnMovieRecheck(Scaleform::GFx::Movie& a_movie, std::string_view a_file, Moment a_moment);
 }

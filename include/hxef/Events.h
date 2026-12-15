@@ -80,12 +80,53 @@ namespace hxef::Events
 		return true;
 	}
 
+	// When a task queued by LaterOnce lets the next one be queued.
+	enum class Next : std::uint8_t
+	{
+		// A call made while the task runs queues another, so the task misses
+		// no change.
+		kAsItStarts,
+
+		// A call made while the task runs queues none and nothing serves it,
+		// so only for a caller that asks again, such as a check made every
+		// frame.
+		kAsItEnds,
+	};
+
+	// Later, but a_task waits in the queue at most once, however often this
+	// is called before it runs: a_queued says one waits, and a call that
+	// finds it set queues nothing. a_queued is the caller's own flag for this
+	// 1 task, false at the start, alive as long as the game and written only
+	// here. False as Later, with the flag free again.
+	//
+	//   std::atomic<bool> g_queued{ false };
+	//   void SettleSoon() { Events::LaterOnce(g_queued, Settle); }
+	inline bool LaterOnce(std::atomic<bool>& a_queued, std::function<void()> a_task, Next a_next = Next::kAsItStarts)
+	{
+		if (a_queued.exchange(true)) {
+			return true;
+		}
+		const auto queued = Later([&a_queued, a_next, task = std::move(a_task)] {
+			if (a_next == Next::kAsItStarts) {
+				a_queued.store(false);
+			}
+			task();
+			if (a_next == Next::kAsItEnds) {
+				a_queued.store(false);
+			}
+		});
+		if (!queued) {
+			a_queued.store(false);
+		}
+		return queued;
+	}
+
 	// -------------------------------------------------------------------
 	// A moment kept across threads
 	// -------------------------------------------------------------------
 
-	// 1 moment by the steady clock, so waiting or sleeping in the game counts
-	// nothing, or never. Every read and write is atomic.
+	// 1 moment by the real clock, or never. Vanilla's wait and sleep do not
+	// move it. Every read and write is atomic.
 	class Stamp
 	{
 	public:
@@ -100,8 +141,21 @@ namespace hxef::Events
 		// The time since the moment, none while it never came.
 		[[nodiscard]] std::optional<Clock::duration> Since() const noexcept { return SinceAt(_at.load()); }
 
-		// The same, and the moment never came from then on, in 1 step, so 2
-		// threads never both take it.
+		// Whether the moment came.
+		[[nodiscard]] bool Came() const noexcept { return _at.load() != NEVER; }
+
+		// Whether the moment came a_long ago or longer, so a wait of a_long
+		// that began with Now has run out, at any frame rate:
+		//
+		//   if (g_firstMiss.Over(std::chrono::seconds{ 2 })) { GiveUp(); }
+		[[nodiscard]] bool Over(Clock::duration a_long) const noexcept
+		{
+			const auto since = Since();
+			return since && *since >= a_long;
+		}
+
+		// The time since the moment, as Since, and the moment never came from
+		// then on, in 1 step, so 2 threads never both take it.
 		[[nodiscard]] std::optional<Clock::duration> Take() noexcept { return SinceAt(_at.exchange(NEVER)); }
 
 	private:

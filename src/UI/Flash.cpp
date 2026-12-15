@@ -362,7 +362,8 @@ namespace hxef::Flash
 		return escaped;
 	}
 
-	Heard Listen(Scaleform::GFx::Movie& a_movie, Scaleform::GFx::FunctionHandler& a_handler, const char* a_event, Value* a_stage)
+	Heard Listen(Scaleform::GFx::Movie& a_movie, Scaleform::GFx::FunctionHandler& a_handler, const char* a_event, Value* a_stage,
+		void* a_userData, std::optional<std::int32_t> a_priority)
 	{
 		Value stage;
 		if (!a_movie.GetVariable(&stage, "_root.stage") || !stage.IsObject()) {
@@ -372,7 +373,10 @@ namespace hxef::Flash
 			*a_stage = stage;
 		}
 		Value listener;
-		a_movie.CreateFunction(&listener, &a_handler);
-		return stage.Invoke("addEventListener", std::array{ Value(a_event), listener }) ? Heard::kListening : Heard::kRefused;
+		a_movie.CreateFunction(&listener, &a_handler, a_userData);
+		// The 3rd argument is useCapture, false as ActionScript has it.
+		const auto added = a_priority ? stage.Invoke("addEventListener", std::array{ Value(a_event), listener, Value(false), Value(*a_priority) }) :
+		                                stage.Invoke("addEventListener", std::array{ Value(a_event), listener });
+		return added ? Heard::kListening : Heard::kRefused;
 	}
 }

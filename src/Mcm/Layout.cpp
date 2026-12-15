@@ -396,6 +396,29 @@ namespace hxef::Mcm
 		}
 	}
 
+	// The row is found by the id config.json gives it, as MCM keeps it on
+	// the entry. The trace line names the words, so a bug report shows what
+	// the row read when.
+	bool RowText(Value& a_entries, std::string_view a_id, std::string_view a_html)
+	{
+		const auto count = a_entries.GetArraySize();
+		for (std::uint32_t i = 0; i < count; i++) {
+			Value entry;
+			Value id;
+			if (!a_entries.GetElement(i, &entry) || !entry.IsObject() || !entry.GetMember("id"sv, &id) || !id.IsString() || !id.GetString() ||
+				id.GetString() != a_id) {
+				continue;
+			}
+			if (Flash::String(entry, "text"sv) == a_html) {
+				return false;
+			}
+			entry.SetMember("text"sv, Value(a_html));
+			Trace::Line("menu", "MCM row {:s} now reads {:s}", a_id, a_html);
+			return true;
+		}
+		return false;
+	}
+
 	// MCM's own refresh, RefreshMCM, takes the page's row filter from the
 	// highlight too, so it goes back first.
 	void RefreshMcm(Scaleform::GFx::Movie& a_movie)

@@ -70,8 +70,7 @@ namespace hxef::Mcm
 
 		bool Due()
 		{
-			const auto since = g_changedAt.Since();
-			return since && *since >= WAIT;
+			return g_changedAt.Over(WAIT);
 		}
 
 		// Writes every change owed into the custom ini, or where
@@ -238,30 +237,6 @@ namespace hxef::Mcm
 			mcm.Invoke(original.c_str(), a_params.retVal, a_params.args, a_params.argCount);
 		}
 
-		// A value the page sent or got back, for the trace.
-		std::string Shown(const Value& a_value)
-		{
-			if (a_value.IsBoolean()) {
-				return a_value.GetBoolean() ? "true" : "false";
-			}
-			if (a_value.IsString()) {
-				return std::format("\"{:s}\"", a_value.GetString() ? a_value.GetString() : "");
-			}
-			if (Flash::IsAnyNumber(a_value)) {
-				return std::format("{}", Flash::AsNumber(a_value));
-			}
-			if (a_value.IsArray()) {
-				std::string list;
-				for (std::uint32_t i = 0; i < a_value.GetArraySize(); i++) {
-					Value element;
-					a_value.GetElement(i, &element);
-					list += (i == 0 ? "" : ", ") + Shown(element);
-				}
-				return std::format("[{:s}]", list);
-			}
-			return "nothing";
-		}
-
 		// 1 line for each call the plugin answers, so the trace shows what the
 		// page asked for and got. A change brings its new value as a third
 		// argument.
@@ -410,6 +385,32 @@ namespace hxef::Mcm
 		g_changedAt.Now();
 	}
 
+	std::string Shown(const Value& a_value, bool a_short)
+	{
+		if (a_value.IsBoolean()) {
+			return a_value.GetBoolean() ? "true" : "false";
+		}
+		if (a_value.IsString()) {
+			return std::format("\"{:s}\"", a_value.GetString() ? a_value.GetString() : "");
+		}
+		if (a_short) {
+			return std::format("{:g}", Flash::AsNumber(a_value));
+		}
+		if (Flash::IsAnyNumber(a_value)) {
+			return std::format("{}", Flash::AsNumber(a_value));
+		}
+		if (a_value.IsArray()) {
+			std::string list;
+			for (std::uint32_t i = 0; i < a_value.GetArraySize(); i++) {
+				Value element;
+				a_value.GetElement(i, &element);
+				list += (i == 0 ? "" : ", ") + Shown(element);
+			}
+			return std::format("[{:s}]", list);
+		}
+		return "nothing";
+	}
+
 	void WriteOwed(std::string_view a_what)
 	{
 		const auto written = Write();
@@ -453,10 +454,11 @@ namespace hxef::Settings
 	namespace
 	{
 		// Sets a_live to a_value, but a switch or stepper left to another
-		// mod. With a_asPageChange it is kept and logged as the page's own
-		// change, and Followed hears it. Whether it changed.
+		// mod. Bug report logs switches the trace logs as the page does. With
+		// a_asPageChange it is kept and logged as the page's own change, and
+		// Followed hears it. Whether it changed.
 		template <class T>
-		bool Change(Live<T>& a_live, T a_value, bool a_asPageChange)
+		bool SetTo(Live<T>& a_live, T a_value, bool a_asPageChange)
 		{
 			if (Patch::IsYielded(a_live)) {
 				return false;
@@ -466,9 +468,18 @@ namespace hxef::Settings
 				return false;
 			}
 			a_live.SetValue(a_value);
+			if constexpr (std::is_same_v<T, bool>) {
+				if (&a_live == &bTraceLogs) {
+					Trace::Switch(a_value);
+				}
+			}
 			if (a_asPageChange) {
 				Mcm::Owe(a_live.section, a_live.key, Word(before), Word(a_value), Word(a_live.GetValueDefault()));
 				Mcm::Followed(a_live);
+				// MCM reads every page's values only as it opens or refreshes,
+				// so without this a row moved here shows its old value on its
+				// page until MCM is opened again.
+				Mcm::RefreshSoon();
 			}
 			return true;
 		}
@@ -476,17 +487,17 @@ namespace hxef::Settings
 
 	bool SetAndKeep(Live<bool>& a_setting, bool a_value)
 	{
-		return Change(a_setting, a_value, true);
+		return SetTo(a_setting, a_value, true);
 	}
 
 	bool SetAndKeep(Live<std::int32_t>& a_setting, std::int32_t a_value)
 	{
-		return Change(a_setting, a_value, true);
+		return SetTo(a_setting, a_value, true);
 	}
 
 	bool SetAndKeep(Live<float>& a_setting, float a_value)
 	{
-		return Change(a_setting, a_value, true);
+		return SetTo(a_setting, a_value, true);
 	}
 
 	std::size_t ResetToDefaults(std::span<const Setting> a_settings, bool a_asPageChanges)
@@ -494,7 +505,7 @@ namespace hxef::Settings
 		std::size_t changed = 0;
 		for (const auto& setting : a_settings) {
 			std::visit([&](auto* a_live) {
-				if (Change(*a_live, a_live->GetValueDefault(), a_asPageChanges)) {
+				if (SetTo(*a_live, a_live->GetValueDefault(), a_asPageChanges)) {
 					++changed;
 				}
 			}, setting);

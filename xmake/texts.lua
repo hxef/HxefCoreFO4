@@ -10,7 +10,8 @@
 -- and the library's, and src/Text/Translations.cpp reads that file in the
 -- game by the same rules, line by line. join_config and join_ini at the end
 -- write the library's own rows of the MCM page and lines of the ini into the
--- config.json and the ini a plugin ships, where its files mark them.
+-- config.json and the ini a plugin ships, where its files mark them, and
+-- join_all runs the 3 joins for a plugin with the usual folders.
 --
 -- a_conf, as both xmake.lua files hand it:
 --   folder     the folder of en.ini, absolute
@@ -25,7 +26,10 @@
 --   presets    optional, for a plugin with Options::presets: { prefix =
 --              "CSFT_", folder = its publish/MCM_Presets, absolute }, so the
 --              lines the library finds by name count as used and each
---              shipped preset's description is checked, see presets_unused
+--              shipped preset's description is checked, see presets_unused.
+--              With whole = the plugin's ini, and unheld = what no preset
+--              holds, each shipped preset is also warned of for a key it
+--              does not set, see presets_missing
 
 -- The 2 numbers [Layout] may set, and their bounds. Fit.cpp's own note says
 -- why a grey row stops at 20 lines.
@@ -287,11 +291,59 @@ local function description(a_file)
     return nil
 end
 
+-- The keys of an ini file, "section.key" in lower case = as the file spells
+-- it, "Saving.iSaveHealth". An @hxef line counts as the key it names.
+local function ini_keys(a_file)
+    local keys, section = {}, ""
+    for line in (io.readfile(a_file, { encoding = "binary" }) .. "\n"):gmatch("(.-)\r?\n") do
+        line = trimmed(line)
+        local heading = line:match("^%[([^%]]*)%]")
+        local key = line:match("^([^=;#@]+)=") or line:match("^@hxef%s+(%S+)$")
+        if heading then
+            section = trimmed(heading)
+        elseif key then
+            local name = section .. "." .. trimmed(key)
+            keys[name:lower()] = name
+        end
+    end
+    return keys
+end
+
+-- For a plugin whose shipped presets each set every setting a preset holds,
+-- a_presets.whole names its ini: the keys of it that a_file does not set,
+-- each as a warning, since such a key plays the ini's value under that
+-- preset. [Log] and [Presets] are never held, and a_presets.unheld names
+-- what else is not, whole sections and single keys, { "Menu", "Main.bOn" }:
+-- the sections of the plugin's Options::presetsNotHeldSections, the keys of
+-- its presetsNotHeld, and its master switch and lock switch, which are in
+-- neither list. Nothing reads the plugin's code for them, so the 2 are kept
+-- in step by hand.
+local function presets_missing(a_file, a_presets)
+    local unheld = { log = true, presets = true }
+    for _, name in ipairs(a_presets.unheld or {}) do
+        unheld[name:lower()] = true
+    end
+    local has = ini_keys(a_file)
+    local missing = {}
+    for key, name in pairs(ini_keys(a_presets.whole)) do
+        if not has[key] and not unheld[key] and not unheld[key:match("^[^.]*")] then
+            table.insert(missing, name)
+        end
+    end
+    table.sort(missing)
+    local out = {}
+    for _, key in ipairs(missing) do
+        table.insert(out, string.format("%s does not set %s, so the value of %s plays under it", shown(a_file), key, shown(a_presets.whole)))
+    end
+    return out
+end
+
 -- For a plugin with presets: the keys of a_english the library finds by
 -- name, PRESET_HELP, PRESET_ABOUT_DEFAULT and the PRESET_ABOUT_ line of each
 -- shipped preset by its file name without the prefix,
 -- PRESET_ABOUT_SUPPLY_LINES for CSFT_Supply_Lines.ini, which shows
 -- translated only while the file's sDescription is that line's English.
+-- With a_conf.presets.whole each file is also read by presets_missing.
 -- Gives back the warnings and the keys it accounts for, key = true. Each
 -- warning lets the build and the release go on.
 local function presets_unused(a_english, a_conf)
@@ -324,6 +376,9 @@ local function presets_unused(a_english, a_conf)
         elseif description(file) ~= line.text then
             table.insert(out, string.format("%s's sDescription is not the English of %s, line %d of %s/en.ini, so it shows untranslated", name,
                 key, line.number, folder))
+        end
+        if presets.whole then
+            table.join2(out, presets_missing(file, presets))
         end
     end
     for _, line in ipairs(a_english) do
@@ -441,8 +496,8 @@ function build(a_dir, a_conf)
 end
 
 -- What xmake release runs first: it stops on any fault of a shipped file.
--- a_conf needs only folder, sources and owner, and check when the plugin has
--- one.
+-- a_conf needs only folder, sources and owner, check when the plugin has one,
+-- and presets for a plugin with presets, as build takes it.
 function check(a_conf)
     local lines = english(a_conf)
     local found = faults(a_conf.folder, lines)
@@ -608,34 +663,44 @@ local ROWS = {
         '  "help": "{name}|sSavePreset.help", "helpFromFormName": true,',
         '  "valueOptions": { "sourceType": "ModSettingString" } }',
     },
-    -- log with Bug report logs, for a plugin whose EverySwitch lists
-    -- bTraceLogs.
-    logtraces = {
-        '{ "type": "section", "text": "{name}|Log", "textFromFormName": true },',
-        '{ "id": "iLogLevel:Log", "type": "stepper",',
-        '  "text": "{name}|sLogLevel", "textFromFormName": true,',
-        '  "help": "{name}|sLogLevel.help", "helpFromFormName": true,',
-        '  "valueOptions": { "options": ["trace", "debug", "info", "warning", "error"], "sourceType": "ModSettingInt" } },',
-        '{ "id": "bTraceLogs:Log", "type": "switcher",',
-        '  "text": "{name}|bTraceLogs", "textFromFormName": true,',
-        '  "help": "{name}|bTraceLogs.help", "helpFromFormName": true,',
-        '  "valueOptions": { "sourceType": "ModSettingBool" } },',
-        '{ "id": "iLogFiles:Log", "type": "slider",',
-        '  "text": "{name}|iLogFiles", "textFromFormName": true,',
-        '  "help": "{name}|iLogFiles.help", "helpFromFormName": true,',
-        '  "valueOptions": { "min": 1, "max": 10, "step": 1, "sourceType": "ModSettingInt" } }',
-    },
 }
+
+-- log with Bug report logs after Log detail, for a plugin whose EverySwitch
+-- lists bTraceLogs.
+ROWS.logtraces = table.join(table.slice(ROWS.log, 1, 5), {
+    '{ "id": "bTraceLogs:Log", "type": "switcher",',
+    '  "text": "{name}|bTraceLogs", "textFromFormName": true,',
+    '  "help": "{name}|bTraceLogs.help", "helpFromFormName": true,',
+    '  "valueOptions": { "sourceType": "ModSettingBool" } },',
+}, table.slice(ROWS.log, 6))
 
 -- The ini lines the library makes, each as its key with the value the plugin
 -- ships, see include/hxef/Settings.h. bLockSettings is the lock most plugins
--- name, see LockSwitch there.
+-- name, see LockSwitch there, and sPreset the pick of a plugin with presets,
+-- under [Presets].
 local INI = {
     sLogLevel = "sLogLevel=info",
     bTraceLogs = "bTraceLogs=false",
     iLogFiles = "iLogFiles=2",
     bLockSettings = "bLockSettings=0",
+    sPreset = "sPreset=",
 }
+
+-- The highest group number MCM takes. A hidden switch with a higher one
+-- hides nothing and is drawn as a row. The lowest is 1: MCM skips a hidden
+-- switch of group 0, and a row under 0 always shows.
+local MOST_GROUP = 30
+
+-- Stops on a group number that is not 1 to MOST_GROUP in a_text, 1 line of
+-- a plugin's config.json or the words of a marker.
+local function group_fault(a_text, a_fault)
+    for number in a_text:gmatch("%-?%d+") do
+        local group = tonumber(number)
+        if group < 1 or group > MOST_GROUP then
+            a_fault(string.format("MCM takes group numbers from 1 to %d, and %s is none of them", MOST_GROUP, number))
+        end
+    end
+end
 
 -- The group conditions of the Preset rows from a marker's numbers: the
 -- groups of its 3 hidden switches, then every group the rows show under,
@@ -674,12 +739,17 @@ end
 -- a_text with each marker line replaced through a_with, which is handed the
 -- marker's indentation, its words after @hxef and whether a comma follows
 -- them, and gives the lines. A marker is a line of its own, "@hxef note 19,".
-local function markers(a_text, a_file, a_with)
+-- a_plain, when given, is handed every other line with the same fault
+-- function, to check it.
+local function markers(a_text, a_file, a_with, a_plain)
     local line_break = a_text:find("\r\n", 1, true) and "\r\n" or "\n"
     local out = {}
     local at = 0
     for line in (a_text .. "\n"):gmatch("(.-)\r?\n") do
         at = at + 1
+        local function fault(a_why)
+            raise("%s line %d: %s", path.filename(a_file), at, a_why)
+        end
         local indent, rest = line:match("^(%s*)@hxef%s+(.-)%s*$")
         if indent then
             local comma = rest:sub(-1) == ","
@@ -687,18 +757,23 @@ local function markers(a_text, a_file, a_with)
             for word in (comma and rest:sub(1, -2) or rest):gmatch("%S+") do
                 table.insert(words, word)
             end
-            for _, made in ipairs(a_with(indent, words, comma, function (a_why)
-                raise("%s line %d: %s", path.filename(a_file), at, a_why)
-            end)) do
+            for _, made in ipairs(a_with(indent, words, comma, fault)) do
                 table.insert(out, made)
             end
+        elseif line:lower():match("^%s*@hxef") then
+            raise("%s line %d: a marker is @hxef, a blank and its words", path.filename(a_file), at)
         else
+            if a_plain then
+                a_plain(line, fault)
+            end
             table.insert(out, line)
         end
     end
-    -- The split above adds 1 empty line at the end, which the file's own
-    -- last line break makes again.
-    table.remove(out)
+    -- The split above adds 1 empty line at the end when the file ends in a
+    -- line break, which the join puts back.
+    if out[#out] == "" then
+        table.remove(out)
+    end
     return table.concat(out, line_break) .. line_break
 end
 
@@ -718,17 +793,24 @@ end
 -- "@hxef lock <open group> <shut group>", "@hxef log", "@hxef logtraces" or
 -- "@hxef presets <changes group> <own group> <about group> <shown groups>",
 -- the shown groups 0 or more, see presets_fills.
--- A comma after the marker follows the last row. Stops on an unknown marker
--- or a missing group. Returns a_dest.
+-- A comma after the marker follows the last row. Stops on an unknown marker,
+-- a missing group, and a group number that is not 1 to MOST_GROUP, a
+-- marker's or one of the plugin's own groupControl and groupCondition. The
+-- plugin's own are read 1 line at a time, so a condition spread over several
+-- lines is not checked. Returns a_dest.
 -- a_conf:
 --   name    the plugin's short name, config.json's modName, "CSFT"
 --   plugin  the name F4SE knows the plugin by, "Conditional Saving and Fast Travel"
 function join_config(a_file, a_dest, a_conf)
+    if not a_conf.name or not a_conf.plugin then
+        raise("%s: join_config needs a_conf.name and a_conf.plugin", path.filename(a_file))
+    end
     local text = markers(io.readfile(a_file, { encoding = "binary" }), a_file, function (a_indent, a_words, a_comma, a_fault)
         local rows = ROWS[a_words[1] or ""]
         if not rows then
             a_fault(string.format("\"%s\" is no block of the library's rows", a_words[1] or ""))
         end
+        group_fault(table.concat(a_words, " ", 2), a_fault)
         local fills = { name = a_conf.name, plugin = a_conf.plugin }
         if a_words[1] == "presets" then
             for slot, fill in pairs(presets_fills(a_words, a_fault)) do
@@ -738,9 +820,12 @@ function join_config(a_file, a_dest, a_conf)
         local made = {}
         for i, row in ipairs(rows) do
             local line = a_indent .. row:gsub("{(%w+)}", function (a_slot)
-                local fill = fills[a_slot] or a_words[(tonumber(a_slot) or 0) + 1]
+                local fill = fills[a_slot]
                 if not fill then
-                    a_fault(string.format("%s needs a number %s after its name", a_words[1], a_slot))
+                    fill = a_words[(tonumber(a_slot) or 0) + 1]
+                    if not fill or not fill:match("^%d+$") then
+                        a_fault(string.format("%s needs a group number %s after its name", a_words[1], a_slot))
+                    end
                 end
                 return fill
             end)
@@ -750,6 +835,14 @@ function join_config(a_file, a_dest, a_conf)
             table.insert(made, line)
         end
         return made
+    end, function (a_line, a_fault)
+        -- A condition is 1 number, a list or a tree of AND and OR lists on 1
+        -- line.
+        for _, groups in ipairs({ '"group%a+"%s*:%s*(%-?%d+)', '"groupCondition"%s*:%s*(%b[])', '"groupCondition"%s*:%s*(%b{})' }) do
+            for found in a_line:gmatch(groups) do
+                group_fault(found, a_fault)
+            end
+        end
     end)
     return written(a_dest, text)
 end
@@ -768,4 +861,34 @@ function join_ini(a_file, a_dest)
         return { a_indent .. line }
     end)
     return written(a_dest, text)
+end
+
+-- The 3 joins above for a plugin with the usual folders: its language files
+-- in publish/Translations, its MCM page in publish/MCM/Config/<name> and
+-- its ini as publish/<name>.ini, all under the project's root, with Hxef
+-- Core in lib/hxefcore. Called by the build with folders of the generated
+-- folder and by the release with those of the archive, so both write the
+-- same bytes.
+-- a_conf:
+--   name     the plugin's short name, "CSFT"
+--   plugin   the name F4SE knows the plugin by, see join_config
+--   presets  optional, true for a plugin with Options::presets, see join
+-- a_into, each a folder:
+--   translations  takes 1 file per language
+--   config        takes config.json
+--   ini           optional, takes <name>.ini. Left out by a plugin whose ini
+--                 has no marker line and ships as it is
+function join_all(a_conf, a_into)
+    local root = os.projectdir()
+    join(a_into.translations, {
+        folder = path.join(root, "publish", "Translations"),
+        library = path.join(root, "lib", "hxefcore", "lang"),
+        presets = a_conf.presets,
+    })
+    join_config(path.join(root, "publish", "MCM", "Config", a_conf.name, "config.json"), path.join(a_into.config, "config.json"),
+        { name = a_conf.name, plugin = a_conf.plugin })
+    if a_into.ini then
+        local ini = a_conf.name .. ".ini"
+        join_ini(path.join(root, "publish", ini), path.join(a_into.ini, ini))
+    end
 end

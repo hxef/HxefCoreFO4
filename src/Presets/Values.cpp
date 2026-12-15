@@ -188,8 +188,8 @@ namespace hxef::Presets
 				const auto changes = ReadFile(a_entry.changes, false, values, {});
 				take(changes);
 				out.changes = changes.set;
-				out.start = { false, out.changes > 0 ? std::format("Preset Default, from {:s}, with your changes from {:s}.", BaseName(), UserName()) :
-				                                       std::format("Preset Default, from {:s}.", BaseName()) };
+				out.start = { false, out.changes > 0 ? std::format("Preset {:s}, from {:s}, with your changes from {:s}.", a_entry.name, BaseName(), UserName()) :
+				                                       std::format("Preset {:s}, from {:s}.", a_entry.name, BaseName()) };
 				break;
 			}
 		case Kind::kOriginal:

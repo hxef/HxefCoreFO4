@@ -3,6 +3,7 @@
 #include "hxef/Plugin.h"
 
 #include <atomic>
+#include <cassert>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -46,7 +47,11 @@ namespace hxef::Settings
 	[[nodiscard]] inline std::string Word(float a_value) { return std::format("{:g}", a_value); }
 
 	// The ends of a number's MCM row, as config.json has them, so keep both in
-	// step. An end left out is open. A switch has none.
+	// step. The library's own rows are in xmake/texts.lua. An end left out is
+	// open: the rules take any number on that side, whatever the row shows. A
+	// value inside the ends that a rule reads as another, such as a share too
+	// small to count, is that rule's own test on what Held gives. A switch
+	// has none.
 	template <class T>
 	struct Ends
 	{
@@ -72,7 +77,11 @@ namespace hxef::Settings
 	public:
 		Live(std::string_view a_section, std::string_view a_key, T a_default, Ends<T> a_ends = {}) :
 			REX::TIniSetting<T>(a_section, a_key, a_default), Named{ a_section, a_key }, ends(a_ends)
-		{}
+		{
+			// A low above its high is a slip in the plugin's table, named by a
+			// debug build as the plugin loads.
+			assert(!ends.low || !ends.high || !(*ends.high < *ends.low));
+		}
 
 		[[nodiscard]] T GetValue() const
 		{
@@ -82,8 +91,12 @@ namespace hxef::Settings
 		void SetValue(T a_value) { std::atomic_ref{ this->m_value }.store(a_value, std::memory_order_relaxed); }
 
 		// The value kept within its ends: a number past an end reads as its
-		// outside value or that end, NaN as its nan value or as it is. With no
-		// ends, GetValue.
+		// outside value or that end, NaN as its nan value or as it is, and a
+		// float's -0 as 0, so no rule divides by it or prints it. With no
+		// ends that is all it does. The 1 place a rule reads its number:
+		//
+		//   inline Live<float> fRangeFloor{ "Balance", "fRangeFloor", 0.75F, { .low = 0.0F, .high = 1.0F, .nan = 0.0F } };
+		//   const auto floor = Settings::fRangeFloor.Held();
 		[[nodiscard]] T Held() const
 			requires(!std::is_same_v<T, bool>)
 		{
@@ -98,6 +111,11 @@ namespace hxef::Settings
 			}
 			if (ends.high && value > *ends.high) {
 				return ends.outside.value_or(*ends.high);
+			}
+			if constexpr (std::is_floating_point_v<T>) {
+				if (value == T{}) {
+					return T{};
+				}
 			}
 			return value;
 		}
@@ -193,13 +211,14 @@ namespace hxef::Settings
 	// Settings line. Once, as the log opens.
 	void Report();
 
-	// Defined by the plugin, optional. Its own reading once both files are read, as the
-	// game starts, such as a preset picked over their values. The main log is
-	// not open yet, so it keeps what it would say for OnSettingsReport.
+	// Defined by the plugin, optional. Its own reading once both files are
+	// read, as the game starts, such as a preset picked over their values. The
+	// main log is not open yet, so it keeps what it would say for
+	// OnSettingsReport.
 	void OnSettingsRead();
 
-	// Defined by the plugin, optional. Its own lines in Report, right after the line
-	// that names the files read, before the sLogLevel warning and the
+	// Defined by the plugin, optional. Its own lines in Report, right after the
+	// line that names the files read, before the sLogLevel warning and the
 	// Settings line.
 	void OnSettingsReport();
 
@@ -210,10 +229,10 @@ namespace hxef::Settings
 	// the last ones written, as after a change from the MCM page.
 	void ReportLine(bool a_always = true);
 
-	// Defined by the plugin, optional. Every setting as it stands on 1 line,
-	// in the ini's order and spelling, "Settings: [Saving] iSaves=0 ...",
-	// which ReportLine writes. LineFrom below writes it from the plugin's
-	// list. The library's answer is LineFrom(EverySetting()).
+	// Defined by the plugin, optional. Every setting as it stands on 1 line, in
+	// the ini's order and spelling, "Settings: [Saving] iSaves=0 ...", which
+	// ReportLine writes. LineFrom below writes it from the plugin's list. The
+	// library's answer is LineFrom(EverySetting()).
 	[[nodiscard]] std::string SettingsLine();
 
 	// The Settings line from a_rows, the plugin's own settings in the ini's
@@ -278,7 +297,8 @@ namespace hxef::Settings
 
 	// Defined by the plugin, optional. A file Keep and Drop write, as their
 	// lines in the main log name it, or nothing for FileName, or for a plugin
-	// with presets Presets::LogName.
+	// with presets Presets::LogName. Called under the lock of Keep and Drop, so
+	// it calls none of them and no ReadKept.
 	[[nodiscard]] std::optional<std::string> PluginFileName(const std::filesystem::path& a_file);
 
 	// Writes key=a_text under [a_section] in a_file, changing that key's line
@@ -289,10 +309,10 @@ namespace hxef::Settings
 		const std::filesystem::path& a_file = UserFile(), std::string_view a_first = {});
 
 	// Takes a_key's line out of [a_section] in a_file, so the value under it
-	// stands, and logs whose value stands as a_stands says, the base ini's by
-	// its file name when a_stands is empty, but in Options::quietDrops and,
-	// for a plugin with presets, in [Presets]. A
-	// file without the line is left alone. A file that is not there is made
+	// stands, and logs whose value stands as a_stands names it, or the base
+	// ini by its file name when a_stands is empty. No line is logged for a
+	// key in the section Options::quietDrops names, nor for a plugin with
+	// presets in [Presets]. A file without the line is left alone. A file that is not there is made
 	// from a_first only when a_first is not empty. False as for Keep.
 	bool Drop(std::string_view a_section, std::string_view a_key, const std::filesystem::path& a_file = UserFile(),
 		std::string_view a_first = {}, std::string_view a_stands = {});
@@ -309,6 +329,8 @@ namespace hxef::Settings
 	// Log. Read once, as the log is opened. The MCM page sets the level and
 	// switches the trace logs on the spot, see SetLogLevel and Trace::Switch.
 	// The library makes these 3, so every plugin has them under [Log].
+	// xmake/texts.lua writes their ini lines and MCM rows, so keep both in
+	// step.
 
 	// What the main log writes: trace, debug, info, warning or error. Info is
 	// what the plugin says about itself. Debug adds a line for each recheck
@@ -338,25 +360,25 @@ namespace hxef::Settings
 	// Defined by the plugin, optional. Every switch and number in its ini, in
 	// the ini's order, but LockSwitch, and &hxef::Settings::bTraceLogs where
 	// its page has that row, such as { &iSaves, &bSaveNoDisease }. The
-	// library's answers to Numbers, EverySwitch and SettingsLine read it, so
-	// a plugin lists its settings once.
+	// library's answers to Numbers, EverySwitch and SettingsLine read it, so a
+	// plugin lists its settings once.
 	[[nodiscard]] std::span<const Setting> EverySetting();
 
-	// Defined by the plugin, optional. The switches and steppers its feature rows turn
-	// on with, and every number, in the ini's order, for Report and the MCM
-	// page. The library's answer to Numbers is the numbers of EverySetting,
-	// in its order.
+	// Defined by the plugin, optional. The switches and steppers its feature
+	// rows turn on with, and every number, in the ini's order, for Report and
+	// the MCM page. The library's answer to Numbers is the numbers of
+	// EverySetting, in its order.
 	[[nodiscard]] std::span<const Gate>   Gates();
 	[[nodiscard]] std::span<const Number> Numbers();
 
-	// Defined by the plugin, optional. Every switch in its ini, those of Gates among
-	// them, but LockSwitch. The page can read and switch [Log] bTraceLogs only
-	// when the plugin lists &hxef::Settings::bTraceLogs here. The library's
-	// answer is the switches of EverySetting, in its order.
+	// Defined by the plugin, optional. Every switch in its ini, those of Gates
+	// among them, but LockSwitch. The page can read and switch [Log] bTraceLogs
+	// only when the plugin lists &hxef::Settings::bTraceLogs here. The
+	// library's answer is the switches of EverySetting, in its order.
 	[[nodiscard]] std::span<Live<bool>* const> EverySwitch();
 
-	// Defined by the plugin, optional. The plugin's master switch, which turns every
-	// hook off, or nullptr for a plugin with none.
+	// Defined by the plugin, optional. The plugin's master switch, which turns
+	// every hook off, or nullptr for a plugin with none.
 	[[nodiscard]] Live<bool>* MasterSwitch();
 
 	// False only while the master switch is off. True for a plugin with none.
@@ -366,9 +388,9 @@ namespace hxef::Settings
 		return !on || on->GetValue();
 	}
 
-	// Defined by the plugin, optional. The switch that locks the MCM page, such as
-	// [Menu] bLockSettings, or nullptr for none, see Mcm.h. Locked holds from
-	// a true read at game start, or from Lock, to the next start.
+	// Defined by the plugin, optional. The switch that locks the MCM page, such
+	// as [Menu] bLockSettings, or nullptr for none, see Mcm.h. Locked holds
+	// from a true read at game start, or from Lock, to the next start.
 	[[nodiscard]] Live<bool>* LockSwitch();
 	[[nodiscard]] bool        Locked();
 	void                      Lock();
@@ -405,10 +427,14 @@ namespace hxef::Settings
 	// Sets a_setting to a_value as a change from the MCM page does: on the
 	// spot, then kept in the custom ini, or the file Mcm::PluginDestination
 	// names, once it has stood for half a second, with its change line, and
-	// the plugin's Followed hears it. For a setting the plugin's own code
-	// moves, such as many sliders set from 1. It asks no lock, so the caller
-	// is reached only through a change the lock let pass. A switch or stepper
-	// left to another mod stays off, as the page leaves it. Whether it changed.
+	// the plugin's Followed hears it. MCM draws its pages again at the next
+	// frame, so the row shows the new value while MCM stays open. For a
+	// setting the plugin's own code moves, such as many sliders set from 1.
+	// It asks no lock, so the caller is reached only through a change the
+	// lock let pass. A switch or stepper left to another mod stays off, as
+	// the page leaves it. Whether it changed.
+	// The write comes with a frame of the main or pause menu and its line
+	// says "from the MCM page", so call it only from a change the page made.
 	bool SetAndKeep(Live<bool>& a_setting, bool a_value);
 	bool SetAndKeep(Live<std::int32_t>& a_setting, std::int32_t a_value);
 	bool SetAndKeep(Live<float>& a_setting, float a_value);

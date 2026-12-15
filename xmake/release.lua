@@ -63,8 +63,10 @@ end
 -- Stops on any fault of a language file, the plugin's in publish/Translations,
 -- then the library's, and for a plugin with presets, a_conf.presets true, the
 -- library's lines of the Preset rows, which a plain build only warns about.
--- a_conf.owner names the plugin's DLL, a_conf.check is its own check when it
--- has one, see texts.lua.
+-- a_conf.owner names the plugin's DLL, <name>.dll, a_conf.check is its own
+-- check when it has one, see texts.lua. With presets the plugin's lines the
+-- library finds by name are checked as a build checks them, against the
+-- presets the plugin ships in publish/MCM_Presets, each file named <name>_.
 function texts(a_conf)
     local lines = import("texts", { rootdir = os.scriptdir(), anonymous = true })
     local library = path.directory(os.scriptdir())
@@ -73,6 +75,10 @@ function texts(a_conf)
         sources = path.join(os.projectdir(), "src"),
         owner = a_conf.owner,
         check = a_conf.check,
+        presets = a_conf.presets and {
+            prefix = path.basename(a_conf.owner) .. "_",
+            folder = path.join(os.projectdir(), "publish", "MCM_Presets"),
+        } or nil,
     })
     lines.check({
         folder = path.join(library, "lang"),

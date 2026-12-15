@@ -179,7 +179,10 @@ namespace hxef::Presets
 	};
 	[[nodiscard]] State& Now();
 
-	[[nodiscard]] Entry DefaultEntry();
+	// The Default entry's name in English, Options::presetsDefaultName or
+	// Default, and the entry.
+	[[nodiscard]] std::string_view DefaultName();
+	[[nodiscard]] Entry            DefaultEntry();
 
 	// An entry's English name as the main log and files show it, with
 	// " (Custom)" while it has changes.

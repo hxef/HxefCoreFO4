@@ -72,9 +72,15 @@ namespace hxef::Presets
 		}
 	}
 
+	std::string_view DefaultName()
+	{
+		const auto name = hxef::Given().presetsDefaultName;
+		return name.empty() ? "Default"sv : name;
+	}
+
 	Entry DefaultEntry()
 	{
-		return { .name = "Default", .stem = {}, .kind = Kind::kDefault, .file = {}, .changes = Settings::UserFile() };
+		return { .name = std::string{ DefaultName() }, .stem = {}, .kind = Kind::kDefault, .file = {}, .changes = Settings::UserFile() };
 	}
 
 	std::string ShownOf(const Entry& a_entry)
@@ -96,9 +102,10 @@ namespace hxef::Presets
 		a_state.about = a_applied.about;
 		a_state.dangling.clear();
 		Settings::sPreset.SetValue(a_entry.stem);
+		// Default too is kept, as sPreset with nothing after the =, so a base
+		// ini that names a preset never wins at the next start.
 		const auto& [section, key] = Settings::PRESET_KEY;
-		const auto kept = a_entry.kind == Kind::kDefault ? Settings::Drop(section, key) : Settings::Keep(section, key, a_entry.stem);
-		if (!kept) {
+		if (!Settings::Keep(section, key, a_entry.stem)) {
 			REX::WARN("{:s} stays {:s} only until the game restarts.", key, a_entry.stem.empty() ? "empty"sv : std::string_view{ a_entry.stem });
 		}
 	}
@@ -135,8 +142,8 @@ namespace hxef::Presets
 				state.dangling = text;
 				const auto left = std::ranges::find_if(scan.alike, named);
 				auto line = left != scan.alike.end() ?
-				                std::format("{:s} picks the preset {:s}, but {:s} is left out of the list, since another file lists under its name, so Default stands until you pick a preset.", UserName(), text, LogName(*left)) :
-				                std::format("{:s} picks the preset {:s}, but neither MCM_Presets nor MCM_Presets/Custom has {:s}.ini, so Default stands until you pick a preset.", UserName(), text, text);
+				                std::format("{:s} picks the preset {:s}, but {:s} is left out of the list, since another file lists under its name, so {:s} stands until you pick a preset.", UserName(), text, LogName(*left), DefaultName()) :
+				                std::format("{:s} picks the preset {:s}, but neither MCM_Presets nor MCM_Presets/Custom has {:s}.ini, so {:s} stands until you pick a preset.", UserName(), text, text, DefaultName());
 				if (const auto kept = std::ranges::find_if(scan.orphans, named); kept != scan.orphans.end()) {
 					line += std::format(" Your changes to {:s} stay in {:s}.", text, LogName(*kept));
 				}
@@ -172,6 +179,30 @@ namespace hxef::Presets
 
 	namespace
 	{
+		// a_list, Default first and the rest in name order, in the order of
+		// Options::presetsOrder: the entries it names in its order, Default
+		// first when it leaves Default out, then the rest as they were. Only
+		// Default and the shipped presets are named, so a player's own preset
+		// of a named one's name stays with the rest.
+		void Ordered(std::vector<Entry>& a_list)
+		{
+			const auto order = hxef::Given().presetsOrder;
+			if (order.empty()) {
+				return;
+			}
+			const auto place = [&](const Entry& a_entry) -> std::ptrdiff_t {
+				if (a_entry.kind == Kind::kOwn) {
+					return std::ssize(order);
+				}
+				const auto it = std::ranges::find_if(order, [&](std::string_view a_name) { return IniText::SameName(a_name, a_entry.name); });
+				if (it != order.end()) {
+					return std::distance(order.begin(), it);
+				}
+				return a_entry.kind == Kind::kDefault ? -1 : std::ssize(order);
+			};
+			std::ranges::stable_sort(a_list, {}, place);
+		}
+
 		// The list as both folders hold it now. With the lock held.
 		std::vector<Entry> Listed(State& a_state)
 		{
@@ -196,6 +227,7 @@ namespace hxef::Presets
 				const auto at = std::ranges::find_if(std::next(list.begin()), list.end(), [&](const Entry& a_entry) { return Before(a_state.picked, a_entry); });
 				list.insert(at, a_state.picked);
 			}
+			Ordered(list);
 			return list;
 		}
 	}

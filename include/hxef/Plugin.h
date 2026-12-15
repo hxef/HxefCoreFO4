@@ -15,7 +15,10 @@
 // hooks the library declares, the way it defines Features() in Feature.h. Every
 // such function says "Defined by the plugin." above it. One that says
 // "Defined by the plugin, optional." has an empty answer of the library's, so
-// a plugin defines it only for work or rows of its own.
+// a plugin defines it only for work or rows of its own. Define a hook by its
+// full name, such as std::string hxef::Settings::SettingsLine(), never inside
+// a namespace block, so the compiler refuses one that matches no declaration
+// and no misspelled hook links the empty answer in silence.
 //
 // Run walks the plugin's feature rows: Install once after every plugin has
 // loaded, Load every time game data has loaded, Unload backward just before a
@@ -115,6 +118,22 @@ namespace hxef
 		std::span<const std::string_view>       presetsNotHeldSections{};
 		std::span<const Settings::Named* const> presetsNotHeld{};
 
+		// The name of the Default entry, the base ini with the player's
+		// changes, as the list and the main log show it, the same in every
+		// language as a shipped preset's name, such as "Vanilla" for a plugin
+		// whose base ini changes nothing. Its grey line stays the plugin's
+		// PRESET_ABOUT_DEFAULT. Empty for Default, in the player's language on
+		// the page.
+		std::string_view presetsDefaultName{};
+
+		// The order the list shows the shipped presets in, each by the name it
+		// lists under, with the Default entry's name for its place, such as
+		// { "Scarce", "Vanilla", "Plentiful" }. Every other entry follows in
+		// name order, the player's own among them. Default comes first when
+		// the order leaves it out. Empty for Default first, then every other
+		// entry in name order.
+		std::span<const std::string_view> presetsOrder{};
+
 		// What the plugin says a failed menu movie costs it, each the end of
 		// a main log line after "so ", without the full stop. Each names all
 		// that is lost, the library's part too. Empty for the library's words.
@@ -123,7 +142,7 @@ namespace hxef
 		// 4's menus, "<name>'s settings page cannot answer" when empty.
 		// boxCost ends the 2 warnings when the message box movie has no stage
 		// for the frame listener or refuses it, "<name>'s boxes start on
-		// their first button, and a message box mod can draw them see-through
+		// their first row, and a message box mod can draw them see-through
 		// or answer them with the press that opened them" when empty.
 		std::string_view menusCost{};
 		std::string_view boxCost{};
@@ -144,9 +163,11 @@ namespace hxef
 	// The plugin's version as F4SE has it, 1.0.0.
 	[[nodiscard]] std::string PluginVersion();
 
-	// The name of the save an F4SE save or load message is about, as F4SE
-	// hands it over with its length: up to its first 0 and at most 260
-	// bytes, or "an unnamed save" when it hands none.
+	// The name of the save an F4SE kPreLoadGame, kPreSaveGame, kPostSaveGame
+	// or kDeleteGame message is about, as F4SE hands it over with its length:
+	// up to its first 0 and at most 260 bytes, or "an unnamed save" when it
+	// hands none or for any other message. It points into F4SE's message, so
+	// it lives only while the message is handled.
 	[[nodiscard]] std::string_view SaveName(const F4SE::MessagingInterface::Message& a_msg);
 
 	// Before or after the library's own work for an F4SE message.
@@ -156,25 +177,25 @@ namespace hxef
 		kAfter,
 	};
 
-	// Defined by the plugin, optional. Called for every F4SE message twice, before and
-	// after the library's own work for it: the Install walk at kPostPostLoad,
-	// the Unload and Load walks at kGameDataReady, the recheck at a load or a
-	// new game.
+	// Defined by the plugin, optional. Called for every F4SE message twice,
+	// before and after the library's own work for it: the Install walk at
+	// kPostPostLoad, the Unload and Load walks at kGameDataReady, the recheck
+	// at a load or a new game.
 	void OnMessage(const F4SE::MessagingInterface::Message& a_msg, Moment a_moment);
 
-	// Defined by the plugin, optional. Called twice as a save loads or a new game
-	// begins, at kPostLoadGame and kNewGame: kBefore after the main log's line
-	// that says so and before the recheck of every patch, kAfter after the
+	// Defined by the plugin, optional. Called twice as a save loads or a new
+	// game begins, at kPostLoadGame and kNewGame: kBefore after the main log's
+	// line that says so and before the recheck of every patch, kAfter after the
 	// recheck and before the Settings line. So work that the recheck must see
 	// goes before it, and work whose result the Settings line names goes after
 	// it.
 	void OnLoadRecheck(const F4SE::MessagingInterface::Message& a_msg, Moment a_moment);
 
-	// Defined by the plugin, optional. Called each time the main menu opens after game
-	// data has loaded, in the 1 F4SE task the opening queues, after the main
-	// log's line "The main menu has opened." and the MAINMENU mark of the trace
-	// logs. Work that must be done before any task runs goes in a sink of the
-	// plugin's own, added in its OnMessage at kGameDataReady with kBefore,
-	// which then comes before the library's.
+	// Defined by the plugin, optional. Called each time the main menu opens
+	// after game data has loaded, in the 1 F4SE task the opening queues, after
+	// the main log's line "The main menu has opened." and the MAINMENU mark of
+	// the trace logs. Work that must be done before any task runs goes in a
+	// sink of the plugin's own, added in its OnMessage at kGameDataReady with
+	// kBefore, which then comes before the library's.
 	void OnMainMenu();
 }
