@@ -175,9 +175,10 @@ namespace hxef::Presets
 			std::ranges::sort(files, [&](const auto& a_lhs, const auto& a_rhs) { return ListsBefore(a_lhs, a_rhs, a_shippedFirst); });
 
 			// A file that lists under the Default entry's name, Default.ini and
-			// <name>_Default.ini, a file over 1 MB and the second of 2 files
-			// that list under 1 name go, each with its line. The order puts
-			// such files side by side, the 1 that stays first.
+			// <name>_Default.ini, a file over 1 MB, a file that cannot be read
+			// or is not plain text, which a pick would skip whole, and the
+			// second of 2 files that list under 1 name go, each with its line.
+			// The order puts such files side by side, the 1 that stays first.
 			std::wstring defaultName;
 			REX::UTF8_TO_UTF16(DefaultName(), defaultName);
 			std::vector<std::filesystem::path> kept;
@@ -190,6 +191,15 @@ namespace hxef::Presets
 				const auto size = std::filesystem::file_size(file, ec);
 				if (!ec && size > MOST_BYTES) {
 					a_out.lines.push_back({ true, std::format("{:s} is bigger than 1 MB, so {:s} skips it.", name, Name()) });
+					continue;
+				}
+				// ReadFile's tests of the whole file, so the list holds no file a
+				// pick would skip.
+				if (std::string text; !Settings::ReadKept(file, text)) {
+					a_out.lines.push_back({ true, std::format("{:s} could not be read, so {:s} skips it.", name, Name()) });
+					continue;
+				} else if (text.find('\0') != std::string::npos) {
+					a_out.lines.push_back({ true, std::format("{:s} is not plain text, as a file saved as UTF-16 is, so {:s} skips it. Save it as UTF-8.", name, Name()) });
 					continue;
 				}
 				if (!kept.empty() && SameFile(WideStem(kept.back()), WideStem(file))) {

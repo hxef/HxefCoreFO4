@@ -321,7 +321,7 @@ namespace hxef::Mcm
 		} else if (id == DESCRIBE_LINE) {
 			text = pick(Text::PRESET_DESCRIBE_NAME, Text::PRESET_DESCRIBE_HELP);
 		} else if (id == SAVE_LINE) {
-			text = help ? Text::Say(Text::PRESET_SAVE_HELP, Presets::CustomFolder()) : std::string{ Text::Pick(Text::PRESET_SAVE_NAME) };
+			text = pick(Text::PRESET_SAVE_NAME, Text::PRESET_SAVE_HELP);
 		} else {
 			return std::nullopt;
 		}
