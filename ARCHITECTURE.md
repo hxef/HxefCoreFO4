@@ -54,18 +54,20 @@ include/hxef/
   FormKey.h                a form's name for log lines that is the same in every load order and on OG and AE, such as "Fallout4.esm|00000F"
   Vanilla.h                vanilla's names, game settings, the settings of Fallout 4's own ini files, the calendar, Survival, what the player owns, who an actor is to the player (the player, a teammate or a settler), perks and Rads
   Scripts.h                the script VM, the script bound to a form, a script's property or variable read as a number, and a call with 1 argument
+  CoSave.h                 the plugin's records in F4SE's co-save, each with its type, version, save, load and revert, handed to F4SE once with the plugin's ID. A record with no bytes at a save is not written
   Save.h                   whether a save is loading, whether the game records changes right now, a flag a thread sets for 1 call, a change recorded before it is written, and the forced record
   Travel.h                 moving the player the way vanilla does under a loading screen, to the marker a fast travel lands on, or a plain move like a door or coc makes
   Snapshot.h               a table built from the load order that other threads can read while it is built again. A feature's Unload empties it
   ListFiles.h              the .ini lists a mod ships in a folder of the plugin's (1 form per line, or a whole form list), read with every error logged and counted, the plugin's MCM line with the last count, the ids of the main page's line that counts the folders in Options::listFolders, and LoadOrderId, a plugin file and an ID inside it turned into a load order ID
   Items.h                  1 object's entry in a ref's inventory, read under the list's lock, how many of it the ref holds, whether a list is the player's, the essential actor that holds a list, and a trader's merchant chest
   ItemKinds.h              what kind of item a record is, read from its own fields and vanilla's default objects, never from a list of forms. It covers inventory types, thrown weapons, armor rating, food and medicine flags, ammo charge, junk that scraps into components, loose mods, keywords and names
-  Locks.h                  a ref's lock right now (locked or not, its level and its key), and the lock levels by xEdit's names
+  Locks.h                  a ref's lock right now (locked or not, its level and its key), the lock levels by xEdit's names, and Level, the lock's level as vanilla works it out for the ref, a leveled lock too
   Placed.h                 every active plugin file read in load order through vanilla's reader, on its own thread while the main menu shows. It finds the placed refs of every cell with their position, enable parent, level modifier, zone, first location ref type and links, the doors and where they lead, each cell's grid, water, location and zone, and each worldspace's default water and parent. CellAt and CellKey give an outdoor cell from a position and 1 key per cell. A later file's record wins and a deleted record removes it. The plugin's own readers run in the same pass, and Stop ends it at a feature's Unload
   Vmad.h                   a record's scripts read from its VMAD without the script VM, with each property's type and value. It covers a quest's fragment and alias scripts, and the fragment scripts of dialogue lines, scenes, packages, terminals and perks
-  Quests.h                 the forms that quests name, read in the pass of Placed.h. That is what an alias forces, creates or is given, what a condition of a quest, alias, objective, topic, dialogue line, scene or branch names, and their scripts' properties. A Partial Form record adds to the record before it
+  Quests.h                 the forms that quests name, read in the pass of Placed.h. That is what an alias forces, creates or is given, what a condition of a quest, alias, objective, topic, dialogue line, scene or branch names, and their scripts' properties. A condition's parameter counts as a form by vanilla's own table of parameter types. A Partial Form record adds to the record before it
   Leveled.h                leveled item lists read down to the items they give. A list inside a list is followed and a loop is cut. It goes through 1 list or folds over many, and says whether a list uses a global or has filter keywords
   Rerolls.h                every call of vanilla's reroll of a world item from its leveled list, in its 4 cases (first attach, respawn, reset and enable), on OG and AE, with whether vanilla really rolled. The plugin's Watch hears each call around vanilla's own
+  Rolls.h                  the 5 places where vanilla rolls a leveled list into an inventory or adds an actor's death items, on OG and AE: the hand over of a holder's rolled line, the actor's own death item, the death roll, the kill and the body reset. Each is a place of its own with its own Watch, so a missing one turns only itself off. The kill, the body reset and the own death item raise thread scopes, so the death roll knows its actor, its list and why. At the hand over a Watch may set a result's count, also to 0, and never the array's size
   Random.h                 the roll helper. u is a number from 0 up to but never reaching 1, taken from the top 53 bits of a key's hash. The key is built from plugin file names and the IDs inside each file, never a load order index, so u is the same on OG and AE and in every load order. A stack of n at A percent becomes floor(n x A / 100 + u), at most 65535. A run that is not kept, such as 1 trip, takes a seed from Seed (1 engine per thread) and its draws from that seed's keys through Spread, then Below, Chance, PickAt and Pick turn a draw into a whole number, a hit or an entry picked by weight
   Hash.h                   the fixed 64 bit FNV-1a hash over a text's bytes or over whole numbers 1 at a time. It is the same in every build, unlike std::hash
   Presets.h                the named sets of settings that the plugin's main page picks from. Default is listed under its own name or one the plugin gives. The shipped files in MCM_Presets come in name order or the plugin's order. The player's own presets and changes go in its Custom folder. The pick is kept as [Presets] sPreset
@@ -163,12 +165,15 @@ src/
     FormKey.cpp            the names of FormKey.h
     Scripts.cpp            the script VM and a value read as a number
     Save.cpp               the reads and the forced record of Save.h
+    CoSave.cpp             F4SE's 3 co-save callbacks, which hand each record of CoSave.h its part
     Travel.cpp             the marker and the move of Travel.h
     Items.cpp              who holds an inventory list, and a trader's merchant chest
     ItemKinds.cpp          the reads of ItemKinds.h
+    Locks.cpp              Level of Locks.h
     ListFiles.cpp          the list files read and their forms found, and the last count of each list, declared in ListFiles.h
     Leveled.cpp            the reads of Leveled.h, and compile time checks of the pass and the fold on a small made up load order
     Rerolls.cpp            the reroll's places on both versions and their hooks, declared in Rerolls.h
+    Rolls.cpp              the 5 places of Rolls.h, their hooks and their thread scopes
     Placed.cpp             the pass of Placed.h, its thread, the copies of the files it reads, the chunks it reads of each ref, cell and worldspace, and its table
     Quests.cpp             the quest readers of Quests.h in that pass
     Random.cpp             Seed of Random.h, 1 engine per thread
@@ -280,8 +285,8 @@ does these steps in order:
 7. registers once for the menu movies
 
 When Run returns false, the plugin stays off. The plugin's own load work, such
-as registering a co-save with F4SE, comes after a true result. The library
-keeps no co-save of its own.
+as handing its co-save records to `hxef::CoSave::Register`, comes after a true
+result. The library keeps no co-save record of its own.
 
 A feature is a namespace with up to 4 entry points, plus 1 row in the plugin's
 `Features`. The library calls each row's entry points at these moments:
@@ -333,7 +338,9 @@ same work there. `NO_AE` marks a place that only OG has.
 `PatchTogether` and `Together` note places that only work as a set, so either
 all of them are written or none. A `Together` with `NO_WAIT` keeps running
 when another DLL later builds on top of one of its places. `Rerolls::Install`
-uses one like that for a part that only feeds the trace logs.
+uses one like that for a part that only feeds the trace logs. Each `Rolls`
+install notes 1 place alone, so a place lost to another mod or missing on a
+game version leaves the other 4 as they are.
 
 Each call names its place with a short `what` text. The plugin's `PiecesAt`
 maps that name to the place's pieces. Each hooked call takes 14 bytes of the
