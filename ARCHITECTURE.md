@@ -65,7 +65,7 @@ include/hxef/
   Vmad.h                   a record's scripts read from its VMAD without the script VM, with each property's type and value. It covers a quest's fragment and alias scripts, and the fragment scripts of dialogue lines, scenes, packages, terminals and perks
   Quests.h                 the forms that quests name, read in the pass of Placed.h. That is what an alias forces, creates or is given, what a condition of a quest, alias, objective, topic, dialogue line, scene or branch names, and their scripts' properties. A Partial Form record adds to the record before it
   Leveled.h                leveled item lists read down to the items they give. A list inside a list is followed and a loop is cut. It goes through 1 list or folds over many, and says whether a list uses a global or has filter keywords
-  Loot.h                   every call of vanilla's reroll of a world item from its leveled list, in its 4 cases (first attach, respawn, reset and enable), on OG and AE, with whether vanilla really rolled. The plugin's Watch hears each call around vanilla's own
+  Rerolls.h                every call of vanilla's reroll of a world item from its leveled list, in its 4 cases (first attach, respawn, reset and enable), on OG and AE, with whether vanilla really rolled. The plugin's Watch hears each call around vanilla's own
   Random.h                 the roll helper. u is a number from 0 up to but never reaching 1, taken from the top 53 bits of a key's hash. The key is built from plugin file names and the IDs inside each file, never a load order index, so u is the same on OG and AE and in every load order. A stack of n at A percent becomes floor(n x A / 100 + u), at most 65535. A run that is not kept, such as 1 trip, takes a seed from Seed (1 engine per thread) and its draws from that seed's keys through Spread, then Below, Chance, PickAt and Pick turn a draw into a whole number, a hit or an entry picked by weight
   Hash.h                   the fixed 64 bit FNV-1a hash over a text's bytes or over whole numbers 1 at a time. It is the same in every build, unlike std::hash
   Presets.h                the named sets of settings that the plugin's main page picks from. Default is listed under its own name or one the plugin gives. The shipped files in MCM_Presets come in name order or the plugin's order. The player's own presets and changes go in its Custom folder. The pick is kept as [Presets] sPreset
@@ -168,7 +168,7 @@ src/
     ItemKinds.cpp          the reads of ItemKinds.h
     ListFiles.cpp          the list files read and their forms found, and the last count of each list, declared in ListFiles.h
     Leveled.cpp            the reads of Leveled.h, and compile time checks of the pass and the fold on a small made up load order
-    Loot.cpp               the reroll's places on both versions and their hooks, declared in Loot.h
+    Rerolls.cpp            the reroll's places on both versions and their hooks, declared in Rerolls.h
     Placed.cpp             the pass of Placed.h, its thread, the copies of the files it reads, the chunks it reads of each ref, cell and worldspace, and its table
     Quests.cpp             the quest readers of Quests.h in that pass
     Random.cpp             Seed of Random.h, 1 engine per thread
@@ -332,7 +332,7 @@ same work there. `NO_AE` marks a place that only OG has.
 `PatchCall` and `PatchPointer` note 1 place. `PatchAll` notes a list of sites.
 `PatchTogether` and `Together` note places that only work as a set, so either
 all of them are written or none. A `Together` with `NO_WAIT` keeps running
-when another DLL later builds on top of one of its places. `Loot::Install`
+when another DLL later builds on top of one of its places. `Rerolls::Install`
 uses one like that for a part that only feeds the trace logs.
 
 Each call names its place with a short `what` text. The plugin's `PiecesAt`

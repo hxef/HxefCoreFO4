@@ -1,4 +1,4 @@
-#include "hxef/Loot.h"
+#include "hxef/Rerolls.h"
 
 #include "hxef/Runtime.h"
 
@@ -7,8 +7,8 @@
 #include <cstdint>
 #include <iterator>
 
-// The reroll's places and their hooks, declared in Loot.h.
-namespace hxef::Loot
+// The reroll's places and their hooks, declared in Rerolls.h.
+namespace hxef::Rerolls
 {
 	namespace
 	{

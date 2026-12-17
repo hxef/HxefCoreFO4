@@ -17,13 +17,13 @@
 //
 // The plugin calls Install from its Install, once:
 //
-//   void Watch(hxef::Loot::Reroll& a_call)
+//   void Watch(hxef::Rerolls::Reroll& a_call)
 //   {
 //       const auto before = Read(a_call.Ref());
 //       if (a_call.Run()) { ... }
 //   }
-//   const auto rerolls = hxef::Loot::Install(Part::kWorld, Watch, WORDS);
-namespace hxef::Loot
+//   const auto rerolls = hxef::Rerolls::Install(Part::kWorld, Watch, WORDS);
+namespace hxef::Rerolls
 {
 	// Why vanilla picks a world item again.
 	enum class Road : std::uint8_t
