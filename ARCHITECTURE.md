@@ -57,11 +57,11 @@ include/hxef/
   Save.h                   whether a save is loading, whether the game records changes right now, a flag a thread sets for 1 call, a change recorded before it is written, and the forced record
   Travel.h                 moving the player the way vanilla does under a loading screen, to the marker a fast travel lands on, or a plain move like a door or coc makes
   Snapshot.h               a table built from the load order that other threads can read while it is built again. A feature's Unload empties it
-  ListFiles.h              the list files a mod ships in a folder of the plugin's (1 form per line, or a whole form list), read with every error logged and counted, the plugin's MCM line with the last count, and the ids of the main page's line that counts the folders in Options::listFolders
+  ListFiles.h              the .ini lists a mod ships in a folder of the plugin's (1 form per line, or a whole form list), read with every error logged and counted, the plugin's MCM line with the last count, the ids of the main page's line that counts the folders in Options::listFolders, and LoadOrderId, a plugin file and an ID inside it turned into a load order ID
   Items.h                  1 object's entry in a ref's inventory, read under the list's lock, how many of it the ref holds, whether a list is the player's, the essential actor that holds a list, and a trader's merchant chest
   ItemKinds.h              what kind of item a record is, read from its own fields and vanilla's default objects, never from a list of forms. It covers inventory types, thrown weapons, armor rating, food and medicine flags, ammo charge, junk that scraps into components, loose mods, keywords and names
   Locks.h                  a ref's lock right now (locked or not, its level and its key), and the lock levels by xEdit's names
-  Placed.h                 every active plugin file read in load order through vanilla's reader, on its own thread while the main menu shows. It finds the placed refs of every cell, and the doors and where they lead. A later file's record wins and a deleted record removes it. The plugin's own readers run in the same pass, and Stop ends it at a feature's Unload
+  Placed.h                 every active plugin file read in load order through vanilla's reader, on its own thread while the main menu shows. It finds the placed refs of every cell with their position, enable parent, level modifier, zone, first location ref type and links, the doors and where they lead, each cell's grid, water, location and zone, and each worldspace's default water and parent. CellAt and CellKey give an outdoor cell from a position and 1 key per cell. A later file's record wins and a deleted record removes it. The plugin's own readers run in the same pass, and Stop ends it at a feature's Unload
   Vmad.h                   a record's scripts read from its VMAD without the script VM, with each property's type and value. It covers a quest's fragment and alias scripts, and the fragment scripts of dialogue lines, scenes, packages, terminals and perks
   Quests.h                 the forms that quests name, read in the pass of Placed.h. That is what an alias forces, creates or is given, what a condition of a quest, alias, objective, topic, dialogue line, scene or branch names, and their scripts' properties. A Partial Form record adds to the record before it
   Leveled.h                leveled item lists read down to the items they give. A list inside a list is followed and a loop is cut. It goes through 1 list or folds over many, and says whether a list uses a global or has filter keywords
@@ -169,7 +169,7 @@ src/
     ListFiles.cpp          the list files read and their forms found, and the last count of each list, declared in ListFiles.h
     Leveled.cpp            the reads of Leveled.h, and compile time checks of the pass and the fold on a small made up load order
     Loot.cpp               the reroll's places on both versions and their hooks, declared in Loot.h
-    Placed.cpp             the pass of Placed.h, its thread, the copies of the files it reads, and its table
+    Placed.cpp             the pass of Placed.h, its thread, the copies of the files it reads, the chunks it reads of each ref, cell and worldspace, and its table
     Quests.cpp             the quest readers of Quests.h in that pass
     Random.cpp             Seed of Random.h, 1 engine per thread
 

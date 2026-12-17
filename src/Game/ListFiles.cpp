@@ -285,7 +285,7 @@ namespace hxef::ListFiles
 					a_file.name, a_line, plugin->GetFilename(), Name(), local));
 				return {};
 			}
-			const Place place{ plugin, local, RE::TESForm::GetFormByID(plugin->GetLoadOrderFormID(local)) };
+			const Place place{ plugin, local, RE::TESForm::GetFormByID(LoadOrderId(*plugin, local)) };
 			if (!place.form && !a_unloaded) {
 				a_faults.Add(std::format("{:s} line {:d}: {:s} has no form {:0{}X}, so {:s} skips it.", a_file.name, a_line,
 					plugin->GetFilename(), local, light ? 3 : 6, Name()));
@@ -481,6 +481,14 @@ namespace hxef::ListFiles
 	std::uint32_t LocalOf(const RE::TESFile& a_plugin, RE::TESFormID a_id)
 	{
 		return a_plugin.IsLight() ? a_id & 0xFFF : a_id & 0xFFFFFF;
+	}
+
+	RE::TESFormID LoadOrderId(const RE::TESFile& a_plugin, std::uint32_t a_local)
+	{
+		if (!a_plugin.IsActive() || a_local > (a_plugin.IsLight() ? 0xFFFu : 0xFFFFFFu)) {
+			return 0;
+		}
+		return a_plugin.GetLoadOrderFormID(a_local);
 	}
 
 	std::string Spelled(const RE::TESFile& a_plugin, std::uint32_t a_local)

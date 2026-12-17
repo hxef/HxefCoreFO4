@@ -214,6 +214,14 @@ namespace hxef::ListFiles
 	// any other.
 	[[nodiscard]] std::uint32_t LocalOf(const RE::TESFile& a_plugin, RE::TESFormID a_id);
 
+	// The other way: the load order ID of the record a_local names in
+	// a_plugin, a_local being its ID inside the file as LocalOf gives it.
+	// 0 when a_plugin is not in the load order, or when a_local is past the
+	// file's last ID, FFF for a light plugin file and FFFFFF for any other.
+	//
+	//   ListFiles::LoadOrderId(line.plugin, line.local)  // an Unloaded line's cell
+	[[nodiscard]] RE::TESFormID LoadOrderId(const RE::TESFile& a_plugin, std::uint32_t a_local);
+
 	// "Fallout4.esm|002CB9", as a line names a form.
 	[[nodiscard]] std::string Spelled(const RE::TESFile& a_plugin, std::uint32_t a_local);
 }

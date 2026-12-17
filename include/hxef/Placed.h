@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <span>
 #include <string_view>
@@ -15,8 +16,10 @@
 // The plugin files read once at a data load, every active file in load order,
 // through vanilla's own plugin file reader. It gives what memory does not
 // hold as the game starts: the placed refs of every cell, also of the cells
-// that have never loaded, each in its cell, and the doors that lead from 1
-// cell into another. Readers of a plugin's own ride the same walk and read
+// that have never loaded, each in its cell with its position, enable parent,
+// level modifier, zone and links, the doors that lead from 1 cell into
+// another, each cell's grid, water, location and zone, and each worldspace's
+// water and parent. Readers of a plugin's own ride the same walk and read
 // any record type they ask for, such as a quest's aliases or a record's
 // scripts.
 //
@@ -110,21 +113,100 @@ namespace hxef::Placed
 		std::function<void(Record&)> read;
 	};
 
-	// 1 placed ref the walk kept.
+	// An outdoor cell is 4096 units wide. The cell a position lies in, as
+	// the grid counts it: floor(a_at / 4096), so -1 lies in cell -1 and 4096
+	// in cell 1. Kept from -32768 to 32767, the grid's range, and 0 for no
+	// number.
+	[[nodiscard]] constexpr std::int32_t CellAt(float a_at) noexcept
+	{
+		if (!(a_at == a_at)) {
+			return 0;
+		}
+		const auto cell = a_at / 4096.0F;
+		if (cell <= -32768.0F) {
+			return -32768;
+		}
+		if (cell >= 32767.0F) {
+			return 32767;
+		}
+		const auto whole = static_cast<std::int32_t>(cell);
+		return static_cast<float>(whole) > cell ? whole - 1 : whole;
+	}
+
+	// 1 number for an outdoor cell's grid x and y, for a map keyed by cell:
+	// x in the top 16 bits and y in the low 16, each cut to 16 bits first so
+	// a negative y never writes into x's half.
+	[[nodiscard]] constexpr std::uint32_t CellKey(std::int32_t a_x, std::int32_t a_y) noexcept
+	{
+		return std::uint32_t{ static_cast<std::uint16_t>(a_y) } | std::uint32_t{ static_cast<std::uint16_t>(a_x) } << 16;
+	}
+
+	namespace detail::check
+	{
+		static_assert(CellAt(-1.0F) == -1 && CellAt(0.0F) == 0 && CellAt(4095.0F) == 0 && CellAt(4096.0F) == 1);
+		static_assert(CellAt(-4096.0F) == -1 && CellAt(-4097.0F) == -2);
+		static_assert(CellKey(0, -1) == 0x0000FFFF && CellKey(-1, 0) == 0xFFFF0000 && CellKey(15, -11) == 0x000FFFF5);
+	}
+
+	// The level modifier of a ref with no XLCM. A ref with one keeps the
+	// number its file writes, 0 or more.
+	inline constexpr std::int32_t NO_LEVEL_MOD = -1;
+
+	// 1 linked ref of a placed ref (XLKR): the keyword of the link, 0 for a
+	// link with none, and the ref it leads to.
+	struct Link
+	{
+		RE::TESFormID keyword = 0;
+		RE::TESFormID ref = 0;
+	};
+
+	// 1 placed ref the walk kept, as the copy that won writes it.
 	struct Ref
 	{
 		RE::TESFormID ref = 0;
 		RE::TESFormID base = 0;
 		RE::TESFormID cell = 0;   // the cell record its file puts it under
 		std::uint32_t flags = 0;  // the record flags of the copy that won
+		RE::NiPoint3  at;         // its position (DATA)
+		RE::NiPoint3  angle;      // its rotation in radians (DATA)
+		std::int32_t  cellX = 0;  // the outdoor cell its position lies in, CellAt of at.x
+		std::int32_t  cellY = 0;  // and of at.y
+		RE::TESFormID enableParent = 0;       // XESP, 0 for none
+		bool          parentOpposite = false;  // XESP's flag: enabled while its parent is disabled
+		std::int32_t  levelMod = NO_LEVEL_MOD;  // XLCM
+		RE::TESFormID zone = 0;                 // its own encounter zone (XEZN), 0 for none
+		RE::TESFormID refType = 0;              // its first location ref type (XLRT), 0 for none
+		std::uint32_t linksFrom = 0;            // where its links start in Table::links
+		std::uint32_t linksCount = 0;           // how many it has
 	};
 
 	// 1 cell of the plugin files.
 	struct Cell
 	{
+		RE::TESFormID id = 0;     // the cell's own form ID
 		RE::TESFormID world = 0;  // the worldspace an outdoor cell lies in, 0 for an interior
 		bool          interior = false;
 		bool          persistent = false;  // a worldspace's persistent cell, which holds its persistent refs whatever their place
+		bool          grid = false;        // x and y are read: an outdoor cell with XCLC, never the persistent cell
+		bool          hasWater = false;    // DATA's flag Has Water
+		std::int32_t  x = 0;               // its place on the grid (XCLC)
+		std::int32_t  y = 0;
+		// Its own water height (XCLW), NaN when it has none of its own: the
+		// chunk holds vanilla's marker for that (the bits 0x7F7FFFFF, the
+		// largest float), as almost every vanilla cell does, or the cell has
+		// no chunk. For an outdoor cell the caller then takes its
+		// worldspace's default, World::water.
+		float         water = std::numeric_limits<float>::quiet_NaN();
+		RE::TESFormID location = 0;  // XLCN, 0 for none
+		RE::TESFormID zone = 0;      // its encounter zone (XEZN), 0 for none
+	};
+
+	// 1 worldspace of the plugin files.
+	struct World
+	{
+		float         water = std::numeric_limits<float>::quiet_NaN();  // its default water height, DNAM's 2nd number, NaN with no DNAM
+		RE::TESFormID parent = 0;       // the worldspace it takes parts from (WNAM), 0 for none
+		std::uint16_t parentFlags = 0;  // which parts it takes (PNAM) as written, 0 for none
 	};
 
 	// 1 door with a teleport target: a load door, or 1 end of a pair.
@@ -142,8 +224,16 @@ namespace hxef::Placed
 		// The refs the walk's keepBase took, sorted by ref.
 		std::vector<Ref> refs;
 
-		// Every cell of every file, the last file's record.
-		std::unordered_map<RE::TESFormID, Cell> cells;
+		// Every cell of every file, interiors too, the last file's record,
+		// sorted by id. CellOf finds one. A sorted vector holds about half
+		// the bytes of a map for the 60,000 cells of vanilla.
+		std::vector<Cell> cells;
+
+		// Every worldspace of every file, the last file's record.
+		std::unordered_map<RE::TESFormID, World> worlds;
+
+		// The links of every kept ref, each ref's in a row, see LinksOf.
+		std::vector<Link> links;
 
 		// Every ref with a teleport target, sorted by ref.
 		std::vector<Door> doors;
@@ -155,6 +245,12 @@ namespace hxef::Placed
 
 		// The cell a_cell, or nothing.
 		[[nodiscard]] const Cell* CellOf(RE::TESFormID a_cell) const;
+
+		// The worldspace a_world, or nothing.
+		[[nodiscard]] const World* WorldOf(RE::TESFormID a_world) const;
+
+		// The links of a_ref, a ref of this table, in its record's order.
+		[[nodiscard]] std::span<const Link> LinksOf(const Ref& a_ref) const;
 	};
 
 	// What to read and what to do with it.

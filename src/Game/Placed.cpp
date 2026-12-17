@@ -3,9 +3,11 @@
 #include "hxef/Events.h"
 #include "hxef/Forms.h"
 #include "hxef/Log.h"
+#include "hxef/Patch/Site.h"
 
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <chrono>
 #include <condition_variable>
 #include <cstring>
@@ -29,13 +31,12 @@ namespace hxef::Placed
 		// Rewind not at all, so the walk keeps both sides here. Each is a row
 		// for the fork's next batch: the OG ID beside the AE one, and the 2
 		// new names. The OG IDs are the Address Library's for the addresses
-		// the lead read on OG, but Rewind's, whose OG address comes from a
-		// static read: from a static read, awaits the lead's glance.
-		// Seek (AE 2192532, OG 71020, from a static read, awaits the lead's
-		// glance), OpenTES, CloseTES and NextGroup are not called: the walk
+		// read on OG. Rewind and Seek (AE 2192532, OG 71020) are read on both
+		// exes, with the same body line for line, Rewind with its 1 bool.
+		// Seek, OpenTES, CloseTES and NextGroup are not called: the walk
 		// reads every record in order, on a copy vanilla opens itself.
 		constexpr RE::RuntimeID GET_THREAD_SAFE_FILE{ 2192556, 1287817 };
-		constexpr RE::RuntimeID REWIND{ 2192525, 1096742 };  // OG from a static read, awaits the lead's glance
+		constexpr RE::RuntimeID REWIND{ 2192525, 1096742 };
 		constexpr RE::RuntimeID NEXT_FORM{ 2192527, 644374 };
 		constexpr RE::RuntimeID GET_TES_CHUNK{ 2192536, 641361 };
 		constexpr RE::RuntimeID NEXT_CHUNK{ 2192537, 1252764 };
@@ -85,12 +86,78 @@ namespace hxef::Placed
 		constexpr auto WRLD = Type("WRLD");
 		constexpr auto REFR = Type("REFR");
 		constexpr auto ACHR = Type("ACHR");
-		constexpr auto DATA = Type("DATA");
-		constexpr auto NAME = Type("NAME");
-		constexpr auto XTEL = Type("XTEL");
 
-		// CELL's DATA flag of an interior.
+		// The chunks it reads of them, by xEdit's names.
+		constexpr auto DATA = Type("DATA");  // CELL: flags. REFR and ACHR: position and rotation
+		constexpr auto NAME = Type("NAME");  // the base
+		constexpr auto XTEL = Type("XTEL");  // a door's target
+		constexpr auto XESP = Type("XESP");  // the enable parent
+		constexpr auto XLCM = Type("XLCM");  // the level modifier
+		constexpr auto XEZN = Type("XEZN");  // the encounter zone, of a ref or a cell
+		constexpr auto XLRT = Type("XLRT");  // the location ref types
+		constexpr auto XLKR = Type("XLKR");  // the linked refs
+		constexpr auto XCLC = Type("XCLC");  // a cell's grid
+		constexpr auto XCLW = Type("XCLW");  // a cell's own water height
+		constexpr auto XLCN = Type("XLCN");  // a cell's location
+		constexpr auto DNAM = Type("DNAM");  // WRLD: default land and water height
+		constexpr auto WNAM = Type("WNAM");  // WRLD: the parent worldspace
+		constexpr auto PNAM = Type("PNAM");  // WRLD: what it takes from its parent
+
+		// CELL's DATA flags.
 		constexpr std::uint8_t INTERIOR = 0x01;
+		constexpr std::uint8_t HAS_WATER = 0x02;
+
+		// What XCLW holds for a cell with no water height of its own, read as
+		// bits: 0x7F7FFFFF, the largest float. Every "Default" water height
+		// of vanilla's files holds it.
+		constexpr std::uint32_t NO_OWN_WATER = 0x7F7FFFFF;
+
+		// XESP's flag of a ref enabled while its parent is disabled.
+		constexpr std::uint8_t OPPOSITE = 0x01;
+
+		// The chunks read whole, as the file lays them out, little end first.
+		// A form ID in them is raw and goes through Record::Mapped.
+		struct Placing  // DATA of a REFR or ACHR
+		{
+			float at[3];
+			float angle[3];
+		};
+		struct EnableParent  // XESP
+		{
+			std::uint32_t parent;
+			std::uint8_t  flags;
+			std::uint8_t  pad[3];
+		};
+		struct LinkedRef  // XLKR, 1 or more in a chunk
+		{
+			std::uint32_t keyword;
+			std::uint32_t ref;
+		};
+		struct Grid  // XCLC
+		{
+			std::int32_t  x;
+			std::int32_t  y;
+			std::uint32_t flags;
+		};
+		struct WorldHeights  // DNAM of a WRLD
+		{
+			float land;
+			float water;
+		};
+		static_assert(sizeof(Placing) == 24 && sizeof(EnableParent) == 8 && sizeof(LinkedRef) == 8 && sizeof(Grid) == 12);
+		static_assert(sizeof(WorldHeights) == 8);
+
+		// The first a_least bytes of a_chunk and as many more as fit into
+		// a_out, false with a_out untouched when it is shorter or missing.
+		template <class T>
+		bool ReadChunk(const Chunk* a_chunk, T& a_out, std::size_t a_least = sizeof(T))
+		{
+			if (!a_chunk || a_chunk->data.size() < a_least) {
+				return false;
+			}
+			std::memcpy(&a_out, a_chunk->data.data(), std::min(a_chunk->data.size(), sizeof(T)));
+			return true;
+		}
 
 		template <class F>
 		F* Call(const RE::RuntimeID& a_id)
@@ -102,20 +169,17 @@ namespace hxef::Placed
 		// the game.
 		bool FindCalls()
 		{
-			const std::pair<const RE::RuntimeID*, const char*> ids[]{
-				{ &GET_THREAD_SAFE_FILE, "TESFile::GetThreadSafeFile" },
-				{ &REWIND, "TESFile::Rewind" },
-				{ &NEXT_FORM, "TESFile::NextForm" },
-				{ &GET_TES_CHUNK, "TESFile::GetTESChunk" },
-				{ &NEXT_CHUNK, "TESFile::NextChunk" },
-				{ &GET_CHUNK_DATA, "TESFile::GetChunkData" },
-				{ &ADD_COMPILE_INDEX, "TESForm::AddCompileIndex" },
+			const Patch::Needed ids[]{
+				{ GET_THREAD_SAFE_FILE, "TESFile::GetThreadSafeFile" },
+				{ REWIND, "TESFile::Rewind" },
+				{ NEXT_FORM, "TESFile::NextForm" },
+				{ GET_TES_CHUNK, "TESFile::GetTESChunk" },
+				{ NEXT_CHUNK, "TESFile::NextChunk" },
+				{ GET_CHUNK_DATA, "TESFile::GetChunkData" },
+				{ ADD_COMPILE_INDEX, "TESForm::AddCompileIndex" },
 			};
-			for (const auto& [id, name] : ids) {
-				if (!id->has()) {
-					REX::WARN("The plugin files are not read: this game version's Address Library has no {:s}.", name);
-					return false;
-				}
+			if (!Patch::Has(ids, "the plugin files are not read", REX::ELogLevel::Warning)) {
+				return false;
 			}
 			g_calls.threadSafeFile = Call<GetThreadSafeFile_t>(GET_THREAD_SAFE_FILE);
 			g_calls.rewind = Call<Rewind_t>(REWIND);
@@ -196,8 +260,22 @@ namespace hxef::Placed
 
 	const Cell* Table::CellOf(RE::TESFormID a_cell) const
 	{
-		const auto found = cells.find(a_cell);
-		return found != cells.end() ? &found->second : nullptr;
+		const auto found = std::ranges::lower_bound(cells, a_cell, {}, &Cell::id);
+		return found != cells.end() && found->id == a_cell ? std::to_address(found) : nullptr;
+	}
+
+	const World* Table::WorldOf(RE::TESFormID a_world) const
+	{
+		const auto found = worlds.find(a_world);
+		return found != worlds.end() ? &found->second : nullptr;
+	}
+
+	std::span<const Link> Table::LinksOf(const Ref& a_ref) const
+	{
+		if (a_ref.linksFrom > links.size() || a_ref.linksCount > links.size() - a_ref.linksFrom) {
+			return {};
+		}
+		return std::span{ links }.subspan(a_ref.linksFrom, a_ref.linksCount);
 	}
 
 	// -----------------------------------------------------------------------
@@ -226,9 +304,11 @@ namespace hxef::Placed
 		Job&                                                       job;
 		std::unordered_map<std::uint32_t, std::vector<Reader*>>   readers;
 		std::unordered_map<RE::TESFormID, Ref>                     refs;
+		std::unordered_map<RE::TESFormID, std::vector<Link>>       links;  // of the kept refs with any
 		std::unordered_map<RE::TESFormID, Teleport>                doors;
 		std::unordered_map<RE::TESFormID, bool>                    keepBase;
 		std::unordered_map<RE::TESFormID, Cell>                    cells;
+		std::unordered_map<RE::TESFormID, World>                   worlds;
 		std::string                                                data;
 		std::vector<std::pair<std::uint32_t, std::size_t>>         spans;
 		Record                                                     record;
@@ -275,6 +355,52 @@ namespace hxef::Placed
 			}
 		}
 
+		// A kept ref's own fields, read from the record it stands on, and its
+		// links into links.
+		Ref ReadRef(RE::TESFormID a_base, RE::TESFormID a_cell)
+		{
+			Ref ref;
+			ref.ref = record.Id();
+			ref.base = a_base;
+			ref.cell = a_cell;
+			ref.flags = record.Flags();
+			if (Placing placing{}; ReadChunk(record.First(DATA), placing)) {
+				ref.at = { placing.at[0], placing.at[1], placing.at[2] };
+				ref.angle = { placing.angle[0], placing.angle[1], placing.angle[2] };
+				ref.cellX = CellAt(ref.at.x);
+				ref.cellY = CellAt(ref.at.y);
+			}
+			// The parent from 4 bytes on, the flag byte only when it is there.
+			if (EnableParent parent{}; ReadChunk(record.First(XESP), parent, sizeof(parent.parent))) {
+				ref.enableParent = record.Mapped(parent.parent);
+				ref.parentOpposite = (parent.flags & OPPOSITE) != 0;
+			}
+			if (std::int32_t level = 0; ReadChunk(record.First(XLCM), level)) {
+				ref.levelMod = level;
+			}
+			if (const auto* zone = record.First(XEZN)) {
+				ref.zone = record.MappedAt(*zone);
+			}
+			if (const auto* types = record.First(XLRT)) {
+				ref.refType = record.MappedAt(*types);
+			}
+			std::vector<Link> own;
+			for (const auto& chunk : record.Chunks()) {
+				if (chunk.type != XLKR) {
+					continue;
+				}
+				for (std::size_t at = 0; at + sizeof(LinkedRef) <= chunk.data.size(); at += sizeof(LinkedRef)) {
+					own.push_back({ record.MappedAt(chunk, at), record.MappedAt(chunk, at + sizeof(LinkedRef::keyword)) });
+				}
+			}
+			if (own.empty()) {
+				links.erase(ref.ref);
+			} else {
+				links.insert_or_assign(ref.ref, std::move(own));
+			}
+			return ref;
+		}
+
 		// A REFR or ACHR: kept by its base, its door kept by its target, a
 		// deleted one removed.
 		void ReadPlaced(std::uint32_t a_type, RE::TESFormID a_cell)
@@ -282,21 +408,79 @@ namespace hxef::Placed
 			const auto id = record.Id();
 			if (record.Deleted()) {
 				refs.erase(id);
+				links.erase(id);
 				doors.erase(id);
 				return;
 			}
 			const auto* name = record.First(NAME);
 			const auto  base = name ? record.MappedAt(*name) : 0;
 			if (Keeps(base)) {
-				refs.insert_or_assign(id, Ref{ id, base, a_cell, record.Flags() });
+				refs.insert_or_assign(id, ReadRef(base, a_cell));
 			} else {
 				refs.erase(id);
+				links.erase(id);
 			}
 			if (const auto* teleport = record.First(XTEL); teleport && a_type == REFR) {
 				doors.insert_or_assign(id, Teleport{ a_cell, record.MappedAt(*teleport) });
 			} else {
 				doors.erase(id);
 			}
+		}
+
+		// A CELL, a_world the worldspace whose group it sits in.
+		void ReadCell(RE::TESFormID a_world)
+		{
+			const auto id = record.Id();
+			if (record.Deleted()) {
+				cells.erase(id);
+				return;
+			}
+			std::uint8_t flags = 0;
+			(void)ReadChunk(record.First(DATA), flags);
+			Cell cell;
+			cell.id = id;
+			cell.interior = (flags & INTERIOR) != 0;
+			cell.world = cell.interior ? 0 : a_world;
+			cell.persistent = (record.Flags() & PERSISTENT) != 0;
+			cell.hasWater = (flags & HAS_WATER) != 0;
+			// The persistent cell holds refs from every place, so it has no
+			// grid of its own.
+			if (Grid grid{}; !cell.interior && !cell.persistent && ReadChunk(record.First(XCLC), grid, sizeof(grid.x) + sizeof(grid.y))) {
+				cell.grid = true;
+				cell.x = grid.x;
+				cell.y = grid.y;
+			}
+			// The marker and a missing chunk both leave water NaN, none of its
+			// own.
+			if (std::uint32_t bits = 0; ReadChunk(record.First(XCLW), bits) && bits != NO_OWN_WATER) {
+				cell.water = std::bit_cast<float>(bits);
+			}
+			if (const auto* location = record.First(XLCN)) {
+				cell.location = record.MappedAt(*location);
+			}
+			if (const auto* zone = record.First(XEZN)) {
+				cell.zone = record.MappedAt(*zone);
+			}
+			cells.insert_or_assign(id, cell);
+		}
+
+		// A WRLD.
+		void ReadWorld()
+		{
+			const auto id = record.Id();
+			if (record.Deleted()) {
+				worlds.erase(id);
+				return;
+			}
+			World world;
+			if (WorldHeights heights{}; ReadChunk(record.First(DNAM), heights)) {
+				world.water = heights.water;
+			}
+			if (const auto* parent = record.First(WNAM)) {
+				world.parent = record.MappedAt(*parent);
+			}
+			(void)ReadChunk(record.First(PNAM), world.parentFlags, 1);
+			worlds.insert_or_assign(id, world);
 		}
 
 		void ReadFile(const File& a_file)
@@ -331,15 +515,10 @@ namespace hxef::Placed
 				ReadChunks(*copy);
 				if (type == WRLD) {
 					world = record.Id();
+					ReadWorld();
 				} else if (type == CELL) {
 					cell = record.Id();
-					if (record.Deleted()) {
-						cells.erase(cell);
-					} else {
-						const auto* flags = record.First(DATA);
-						const auto  interior = flags && !flags->data.empty() && (static_cast<std::uint8_t>(flags->data[0]) & INTERIOR) != 0;
-						cells.insert_or_assign(cell, Cell{ interior ? 0 : world, interior, (record.Flags() & PERSISTENT) != 0 });
-					}
+					ReadCell(world);
 				} else if (type == REFR || type == ACHR) {
 					ReadPlaced(type, cell);
 				}
@@ -368,19 +547,42 @@ namespace hxef::Placed
 				return nullptr;
 			}
 
+			// Each vector is reserved to its exact size, so the table holds
+			// no spare room.
 			table->refs.reserve(refs.size());
 			for (const auto& [id, ref] : refs) {
 				table->refs.push_back(ref);
 			}
+			std::size_t linked = 0;
+			for (const auto& [id, own] : links) {
+				linked += own.size();
+			}
+			table->links.reserve(linked);
 			std::ranges::sort(table->refs, {}, &Ref::ref);
+			for (auto& ref : table->refs) {
+				const auto own = links.find(ref.ref);
+				if (own == links.end()) {
+					continue;
+				}
+				ref.linksFrom = static_cast<std::uint32_t>(table->links.size());
+				ref.linksCount = static_cast<std::uint32_t>(own->second.size());
+				table->links.insert(table->links.end(), own->second.begin(), own->second.end());
+			}
 			std::size_t lost = 0;
+			table->doors.reserve(doors.size());
 			for (const auto& [id, door] : doors) {
 				const auto target = doors.find(door.target);
 				lost += target == doors.end() ? 1 : 0;
 				table->doors.push_back({ id, door.cell, door.target, target != doors.end() ? target->second.cell : 0 });
 			}
 			std::ranges::sort(table->doors, {}, &Door::ref);
-			table->cells = std::move(cells);
+			table->cells.reserve(cells.size());
+			for (const auto& [id, cell] : cells) {
+				table->cells.push_back(cell);
+			}
+			std::ranges::sort(table->cells, {}, &Cell::id);
+			cells.clear();
+			table->worlds = std::move(worlds);
 			table->records = records;
 			table->unread = unread;
 			table->ms = Log::MsSince(start);
