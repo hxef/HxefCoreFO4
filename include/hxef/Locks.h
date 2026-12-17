@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <utility>
 
 // A ref's lock as it stands now, a door's or a container's: whether it is
@@ -41,7 +42,7 @@ namespace hxef::Locks
 
 	// a_lock as it stands, locked only while its locked flag is set. The
 	// level is the byte the record or the ref holds. A leveled lock is not
-	// worked out from the player's level.
+	// worked out from the player's level, see Level for that.
 	[[nodiscard]] inline Lock Read(const RE::REFR_LOCK& a_lock)
 	{
 		if ((a_lock.flags & std::to_underlying(RE::REFR_LOCK::Flags::kLocked)) == 0) {
@@ -56,6 +57,14 @@ namespace hxef::Locks
 		const auto* lock = LockOf(a_ref);
 		return lock ? Read(*lock) : Lock{};
 	}
+
+	// a_ref's lock level as vanilla works it out, through
+	// REFR_LOCK::GetLockLevel with a_ref as the owner: the base level, and
+	// for a leveled lock that needs no key a game setting times a_ref's calc
+	// level added, at most 99, turned into vanilla's level by its own table.
+	// Nothing for a ref with no lock data, or on a game whose Address
+	// Library lacks the function.
+	[[nodiscard]] std::optional<RE::LOCK_LEVEL> Level(const RE::TESObjectREFR& a_ref);
 
 	// The layout these reads take from CommonLibF4, the same on OG and AE.
 	static_assert(offsetof(RE::ExtraLock, lock) == 0x18);
