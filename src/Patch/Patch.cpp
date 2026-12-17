@@ -57,6 +57,31 @@ namespace hxef::Patch
 		return REX::FModule::GetExecutingModule().GetBaseAddress() + *offset + side.offset;
 	}
 
+	bool Has(std::span<const Needed> a_ids, std::string_view a_what, REX::ELogLevel a_level)
+	{
+		for (const auto& needed : a_ids) {
+			if (needed.id.has()) {
+				continue;
+			}
+			const auto id = needed.id.get();
+			const auto line = id == RE::NO_ID ?
+			                      std::format("{:s} has no Address Library ID on game version {:s}, so {:s}.", needed.name, Runtime::GameVersion(), a_what) :
+			                      std::format("{:s} names Address Library ID {:d}, which game version {:s} does not have, so {:s}.", needed.name, id,
+									  Runtime::GameVersion(), a_what);
+			if (a_level == REX::ELogLevel::Warning) {
+				REX::WARN("{:s}", line);
+			} else if (a_level == REX::ELogLevel::Info) {
+				REX::INFO("{:s}", line);
+			} else if (a_level == REX::ELogLevel::Debug || a_level == REX::ELogLevel::Trace) {
+				REX::DEBUG("{:s}", line);
+			} else {
+				REX::ERROR("{:s}", line);
+			}
+			return false;
+		}
+		return true;
+	}
+
 	bool PatchCall(const CallSite& a_site, const RE::RuntimeID& a_expected, std::uintptr_t a_hook, LinkBase& a_link, Part a_part)
 	{
 		const auto& side = Side(a_site);

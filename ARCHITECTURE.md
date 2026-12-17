@@ -47,7 +47,7 @@ include/hxef/
   Plugin.h                 Options and Run, the plugin's hooks for F4SE messages, for the patch recheck at a save load and for the main menu opening, the plugin's version as text, and the name of a save
   Feature.h                what a feature is, its 4 entry points, the plugin's list of features and the compile time checks on that list
   Runtime.h                which game version runs (1.11.240 or OG), and the main log's line about it
-  Events.h                 game event sinks registered once, tasks put on F4SE's queue (on every call, or at most 1 waiting), and a time stamp shared between threads
+  Events.h                 game event sinks registered once, tasks put on F4SE's queue (on every call, at most 1 waiting, or only while a menu is still open on the main thread), whether a thread is the main thread, and a time stamp shared between threads
   Waker.h                  a thread that wakes the plugin's work at a fixed interval and sleeps the rest of the time. The work itself runs on F4SE's queue
   Shown.h                  a task that waits after a loading screen until the place is shown, so a box opened then does not freeze textures that are still blurry
   Forms.h                  the data handler, a form from a plugin file by its ID (with or without a warning), forms from vanilla's default objects, a form's ID, 1 type of extra data on a ref, and a form's name for a log line
@@ -66,7 +66,7 @@ include/hxef/
   Quests.h                 the forms that quests name, read in the pass of Placed.h. That is what an alias forces, creates or is given, what a condition of a quest, alias, objective, topic, dialogue line, scene or branch names, and their scripts' properties. A Partial Form record adds to the record before it
   Leveled.h                leveled item lists read down to the items they give. A list inside a list is followed and a loop is cut. It goes through 1 list or folds over many, and says whether a list uses a global or has filter keywords
   Loot.h                   every call of vanilla's reroll of a world item from its leveled list, in its 4 cases (first attach, respawn, reset and enable), on OG and AE, with whether vanilla really rolled. The plugin's Watch hears each call around vanilla's own
-  Random.h                 the roll helper. u is a number from 0 up to but never reaching 1, taken from the top 53 bits of a key's hash. The key is built from plugin file names and the IDs inside each file, never a load order index, so u is the same on OG and AE and in every load order. A stack of n at A percent becomes floor(n x A / 100 + u), at most 65535
+  Random.h                 the roll helper. u is a number from 0 up to but never reaching 1, taken from the top 53 bits of a key's hash. The key is built from plugin file names and the IDs inside each file, never a load order index, so u is the same on OG and AE and in every load order. A stack of n at A percent becomes floor(n x A / 100 + u), at most 65535. A run that is not kept, such as 1 trip, takes a seed from Seed (1 engine per thread) and its draws from that seed's keys through Spread, then Below, Chance, PickAt and Pick turn a draw into a whole number, a hit or an entry picked by weight
   Hash.h                   the fixed 64 bit FNV-1a hash over a text's bytes or over whole numbers 1 at a time. It is the same in every build, unlike std::hash
   Presets.h                the named sets of settings that the plugin's main page picks from. Default is listed under its own name or one the plugin gives. The shipped files in MCM_Presets come in name order or the plugin's order. The player's own presets and changes go in its Custom folder. The pick is kept as [Presets] sPreset
   Settings.h               every switch and number as a Live value with the min and max of its MCM row, the plugin's 1 list of them, a value as the ini writes it, the 2 ini files and the plugin's own read after them, the Settings line, a value set and kept as a page change, the reset to defaults, and the log level
@@ -78,7 +78,7 @@ include/hxef/
   Parts.h                  the plugin's parts and pieces, the table of patched places and its lookup, which pieces each setting needs, and lists of pieces joined at compile time
   Patch/
     Patch.h                patching a call or a function table slot, shared with another DLL or left to it
-    Site.h                 where a call site or a table slot is on 1.11.240 and on OG
+    Site.h                 where a call site or a table slot is on 1.11.240 and on OG, and Has, whether the game has every ID a feature needs
     Link.h                 what a hook passes each call on to, and whether the hook acts right now
     Report.h               which pieces of each part are off, and why
   Mcm.h                    the settings page in the Mod Configuration Menu with its hides, buttons and Lock settings, the file a change goes to, the plugin's own numbers, text fields, lists and work on its page, and the words of a text row written while its page shows
@@ -91,13 +91,13 @@ src/
   pch.h                    the header every file includes first
 
   Plugin/
-    Run.cpp                Run, F4SE's messages, the main menu opening, the calls into the feature rows, the plugin's version and the name of a save
+    Run.cpp                Run, F4SE's messages, the main menu opening, the calls into the feature rows, the plugin's version, the name of a save, and the main thread of Events.h
     Feature.cpp            PartOf and FeatureNamed over the plugin's Features
     Runtime.cpp            the game version and its log line
     Waker.cpp              the thread of Waker.h
 
   Patch/
-    Patch.cpp              reading each place before it is patched
+    Patch.cpp              reading each place before it is patched, and Has of Site.h
     Ledger.h/.cpp          every patched place, noted during its row's Install and written when that Install ends
     Write.h/.cpp           writing a noted place into the game, its Link first
     Sets.cpp               whether a set's hooks run, and the proof that brings a shared set back
@@ -171,6 +171,7 @@ src/
     Loot.cpp               the reroll's places on both versions and their hooks, declared in Loot.h
     Placed.cpp             the pass of Placed.h, its thread, the copies of the files it reads, and its table
     Quests.cpp             the quest readers of Quests.h in that pass
+    Random.cpp             Seed of Random.h, 1 engine per thread
 
   Empty/
     <header><hook>.cpp     the library's default for 1 optional hook, 1 per file, such as McmButtons.cpp
@@ -179,7 +180,7 @@ src/
     Movies.cpp             the 1 registration for the menu movies, and each movie as it loads
     Flash.cpp              the safe reads, writes and calls of Flash.h, and its stage listener
     Hud.cpp                the HUD message of Hud.h and its guard
-    Shown.cpp              the wait of Shown.h, read from vanilla's fade and texture pass
+    Shown.cpp              the wait of Shown.h, read from vanilla's fade and texture pass, and WhileMenuHolds of Events.h
     Box.cpp                the plugin's message boxes, asking, and the 2 hooks that let Tab and Escape cancel them
     BoxAsked.h             the list of the plugin's boxes (Box.cpp keeps it and BoxMovie.cpp reads it), and the end of the main log's lines about the box's 2 keys, which Owners.cpp reads
     BoxMovie.cpp           the box in the message box movie. The row it starts on, a press made before it is drawn dropped, its background kept solid, and its rows measured

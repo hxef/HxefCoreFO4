@@ -2,7 +2,11 @@
 
 #include "hxef/Hash.h"
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
+#include <limits>
+#include <span>
 #include <string_view>
 
 // The roll helper: a number u from 0 up to but never 1, the same for the
@@ -18,6 +22,9 @@
 // bytes, and each number as 4 bytes, little end first, 1 byte 0x1F after
 // each piece. Never a load order index, so the same ref gets the same u on
 // every load, on a reload of an older save and in another load order.
+//
+// A run that is not kept, such as 1 fast travel, takes a seed from Seed and makes
+// its draws from that seed's keys, see Seed below.
 namespace hxef::Random
 {
 	// u from a key: the key's top 53 bits as a fraction of 2 to the 53, so
@@ -132,6 +139,78 @@ namespace hxef::Random
 		return Key{ "death", a_seed }.Form(a_actorFile, a_actor).Form(a_kindFile, a_kind).Value();
 	}
 
+	// -----------------------------------------------------------------------
+	// Draws of a run that is not kept, such as 1 fast travel
+	// -----------------------------------------------------------------------
+	//
+	// A run takes 1 seed from Seed and makes its draw n as a key of Key, with
+	// n counted from 1, through Spread and Fraction:
+	//
+	//   const auto u = Random::Fraction(Random::Spread(Random::Key{ "encounter", seed }.Number(n).Value()));
+	//
+	// No stream and no state, so the same seed gives the same draws again.
+
+	// 64 bits for a seed, from 1 engine per thread seeded from the system the
+	// first time that thread asks, so no thread waits for another. Never the
+	// same on 2 game starts.
+	[[nodiscard]] std::uint64_t Seed();
+
+	// A key mixed so that each of its bits moves every bit of the result: the
+	// last 3 steps of SplitMix64, with no state. FNV-1a mixes the last bytes of
+	// a key poorly, and a draw's number is the last piece of its key, so
+	// without this the draws of 1 seed follow each other. The keys of the loot
+	// rolls above never go through it.
+	[[nodiscard]] constexpr std::uint64_t Spread(std::uint64_t a_key) noexcept
+	{
+		auto z = a_key;
+		z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9;
+		z = (z ^ (z >> 27)) * 0x94D049BB133111EB;
+		return z ^ (z >> 31);
+	}
+
+	// A whole number from 0 to a_count - 1 from u. u is under 1 and a_count
+	// under 2 to the 32, so the product always rounds below a_count. 0 for a
+	// count of 0.
+	[[nodiscard]] constexpr std::uint32_t Below(double a_u, std::uint32_t a_count) noexcept
+	{
+		return static_cast<std::uint32_t>(a_u * a_count);
+	}
+
+	// Whether a chance of a_percent hits for u: 0 never does, 100 always does.
+	[[nodiscard]] constexpr bool Chance(double a_u, std::uint32_t a_percent) noexcept
+	{
+		return Below(a_u, 100) < a_percent;
+	}
+
+	// The entry whose running sum of weights, up to and with it, is the first
+	// above a_r. So weights 6, 3 and 1 give entry 0 for r 0 to 5, 1 for 6 to 8
+	// and 2 for 9. a_weights.size() when a_r is the sum or more.
+	[[nodiscard]] constexpr std::size_t PickAt(std::span<const std::uint32_t> a_weights, std::uint64_t a_r) noexcept
+	{
+		std::uint64_t sum = 0;
+		for (std::size_t i = 0; i < a_weights.size(); i++) {
+			sum += a_weights[i];
+			if (sum > a_r) {
+				return i;
+			}
+		}
+		return a_weights.size();
+	}
+
+	// An entry picked by its weight for u, PickAt at Below(u, sum).
+	// a_weights.size() when every weight is 0 or the sum reaches 2 to the 32.
+	[[nodiscard]] constexpr std::size_t Pick(std::span<const std::uint32_t> a_weights, double a_u) noexcept
+	{
+		std::uint64_t sum = 0;
+		for (const auto weight : a_weights) {
+			sum += weight;
+		}
+		if (sum == 0 || sum > std::numeric_limits<std::uint32_t>::max()) {
+			return a_weights.size();
+		}
+		return PickAt(a_weights, Below(a_u, static_cast<std::uint32_t>(sum)));
+	}
+
 	// The checks. The keys' values were written out by a python run of the
 	// same bytes, so a tool can redo any key.
 	namespace detail::check
@@ -156,5 +235,13 @@ namespace hxef::Random
 		static_assert(LooseKey(42, "Some.esm", 0x000ABC) == 0x457264064A245E78);
 		static_assert(RollKey(42, "Some.esm", 0x000ABC, "Other.esp", 0x000DEF, 1, 2) == 0xE02B23BB3DEB73CA);
 		static_assert(DeathKey(42, "Some.esm", 0x000ABC, "Some.esm", 0x000DEF) == 0x36AA3B9C1B5893D3);
+
+		// The keys of draws 1 to 3 of the seed 0, after Spread.
+		static_assert(Spread(Key{ "encounter", 0 }.Number(1).Value()) == 0x66C11F1E3768F1D2);
+		static_assert(Spread(Key{ "encounter", 0 }.Number(2).Value()) == 0xBA35032F387E7996);
+		static_assert(Spread(Key{ "encounter", 0 }.Number(3).Value()) == 0x94D93361D72B0B8B);
+		static_assert(Below(Fraction(TOP), 100) == 99 && Below(0.0, 100) == 0);
+		constexpr std::array<std::uint32_t, 3> WEIGHTS{ 6, 3, 1 };
+		static_assert(PickAt(WEIGHTS, 5) == 0 && PickAt(WEIGHTS, 6) == 1 && PickAt(WEIGHTS, 8) == 1 && PickAt(WEIGHTS, 9) == 2);
 	}
 }

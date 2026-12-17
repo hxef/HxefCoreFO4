@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <span>
+#include <string_view>
 
 // Where the plugin patches, on each game version: a call site, or a slot in a
 // function table. Every place is written for 1.11.240 and 1.10.163 (OG),
@@ -82,4 +84,22 @@ namespace hxef::Patch
 	// an error line, so a slip in a table never stops the game, though a
 	// missing Address Library file does.
 	[[nodiscard]] std::optional<std::uintptr_t> Address(const CallSite& a_site);
+
+	// 1 engine function or value a feature calls or reads by its IDs, with
+	// its name for the log, such as "TESFile::NextForm".
+	struct Needed
+	{
+		const RE::RuntimeID& id;
+		std::string_view     name;
+	};
+
+	// Whether the running game's Address Library has every ID of a_ids, asked
+	// once at data load before the first call. False with 1 line at a_level
+	// (an error unless said) that names the first missing one and a_what,
+	// what stays off then, such as "the plugin files are not read". A caller
+	// with a fallback passes REX::ELogLevel::Warning.
+	//
+	//   const Patch::Needed ids[]{ { NEXT_FORM, "TESFile::NextForm" }, { NEXT_CHUNK, "TESFile::NextChunk" } };
+	//   if (!Patch::Has(ids, "the plugin files are not read")) { return false; }
+	[[nodiscard]] bool Has(std::span<const Needed> a_ids, std::string_view a_what, REX::ELogLevel a_level = REX::ELogLevel::Error);
 }

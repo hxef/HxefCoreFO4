@@ -1,13 +1,15 @@
 #include "hxef/Shown.h"
 
 #include "hxef/Events.h"
-#include "hxef/Runtime.h"
+#include "hxef/Patch/Site.h"
 #include "hxef/Waker.h"
 
 #include <algorithm>
 #include <atomic>
+#include <format>
 #include <mutex>
 #include <optional>
+#include <string>
 #include <utility>
 
 namespace hxef::Events
@@ -237,14 +239,34 @@ namespace hxef::Events
 		return ui && ui->GetMenuOpen(a_menu);
 	}
 
+	bool WhileMenuHolds(std::string_view a_menu, std::function<void()> a_task)
+	{
+		// Both tests run inside the task, at the moment it runs, since the
+		// menu may close while the task waits in the queue.
+		return Later([menu = std::string{ a_menu }, task = std::move(a_task)] {
+			if (!OnMainThread()) {
+				REX::WARN("A task meant for while {:s} is open ran off the main thread, so it is dropped.", menu);
+				return;
+			}
+			if (!MenuOpen(menu)) {
+				REX::DEBUG("A task meant for while {:s} is open found it closed, so it is dropped.", menu);
+				return;
+			}
+			task();
+		});
+	}
+
 	bool CheckShown()
 	{
-		for (const auto& id : { ROUND_PENDING, ROUND_DONE, ROUND_ASKED }) {
-			if (!id.has()) {
-				REX::WARN("This game version lacks Address Library ID {:d} of vanilla's texture round, so a wait for a place to show rests on the fade and {:.1f} s of play.",
-					Runtime::OldGen() ? id.og() : id.ae(), Seconds(PLAY_UNTIL_SHOWN));
-				return false;
-			}
+		// A missing ID is a WARN, since the wait falls back on the fade.
+		const Patch::Needed ids[]{
+			{ ROUND_PENDING, "The pending byte of vanilla's texture round" },
+			{ ROUND_DONE, "The textures done of vanilla's texture round" },
+			{ ROUND_ASKED, "The textures asked of vanilla's texture round" },
+		};
+		if (!Patch::Has(ids, std::format("a wait for a place to show rests on the fade and {:.1f} s of play", Seconds(PLAY_UNTIL_SHOWN)),
+				REX::ELogLevel::Warning)) {
+			return false;
 		}
 		(void)Find();
 		REX::DEBUG("Vanilla's texture round reads at {:X} (ID {:d}), {:X} (ID {:d}) and {:X} (ID {:d}).", ROUND_PENDING.offset(), ROUND_PENDING.get(),

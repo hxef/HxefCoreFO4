@@ -35,7 +35,8 @@ namespace is `hxef`.
 * **Game helpers.** Reads of vanilla settings, forms, inventories, locks,
   leveled lists and scripts. A reader that goes through the plugin files in
   the background while the main menu shows. Hooks on vanilla's reroll of world
-  loot. A hash and a roll that give the same result in every load order.
+  loot. A hash and a roll that give the same result in every load order,
+  and draws from a random seed.
 * **Build scripts.** xmake modules that write and check the language files,
   add the library's MCM rows and ini lines to the plugin's files, copy a build
   into a Mod Organizer 2 mod and pack a release.

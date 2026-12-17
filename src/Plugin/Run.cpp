@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstddef>
+#include <cstdint>
 #include <ctime>
 #include <format>
 #include <ranges>
@@ -30,6 +31,10 @@ namespace hxef
 		// What the plugin handed Run, kept for Given. Set once before any
 		// other thread runs, so reading it needs no lock.
 		Options g_options;
+
+		// The thread that called Run. F4SE loads every plugin on the game's
+		// main thread, the 1 that later runs F4SE's task queue. 0 before Run.
+		std::atomic<std::uint32_t> g_mainThread{ 0 };
 
 		// -------------------------------------------------------------------
 		// What the log names
@@ -268,6 +273,12 @@ namespace hxef
 		return g_options.name ? std::string_view{ g_options.name } : std::string_view{};
 	}
 
+	bool Events::OnMainThread()
+	{
+		const auto main = g_mainThread.load();
+		return main != 0 && main == REX::W32::GetCurrentThreadId();
+	}
+
 	std::string PluginVersion()
 	{
 		const auto version = F4SE::GetPluginVersion();
@@ -293,6 +304,7 @@ namespace hxef
 	{
 		// First, since the settings, the logs and their lines read it.
 		g_options = a_options;
+		g_mainThread.store(REX::W32::GetCurrentThreadId());
 
 		// The settings first, since the log is opened at the level they name. What
 		// was read is reported after F4SE::Init.

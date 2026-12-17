@@ -9,6 +9,7 @@
 #include <functional>
 #include <limits>
 #include <optional>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 
@@ -79,6 +80,17 @@ namespace hxef::Events
 		tasks->AddTask(std::move(a_task));
 		return true;
 	}
+
+	// Whether the calling thread is the game's main thread: the 1 that
+	// loaded the plugin, which also runs F4SE's task queue. False before Run.
+	[[nodiscard]] bool OnMainThread();
+
+	// Later, but a_task runs only when it finds itself on the main thread
+	// with vanilla's menu a_menu still open, such as "LoadingMenu". It is
+	// dropped when that menu has closed by then, and also off the main
+	// thread, with a warning. False as Later. The menu's name is copied, so
+	// a_menu may go before the task runs.
+	bool WhileMenuHolds(std::string_view a_menu, std::function<void()> a_task);
 
 	// When a task queued by LaterOnce lets the next one be queued.
 	enum class Next : std::uint8_t
