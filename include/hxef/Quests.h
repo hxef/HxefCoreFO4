@@ -27,7 +27,7 @@ namespace hxef::Quests
 		kForced,     // ALFR: the ref an alias is filled with
 		kCreated,    // ALCO: the form an alias makes
 		kAliasItem,  // CNTO: an item an alias is given
-		kCondition,  // a CTDA parameter, unless vanilla's condition table types it as a text, a whole number or a float
+		kCondition,  // a CTDA parameter of a type that holds a form by vanilla's own table of parameter types
 		kScript,     // an object a script property holds, of the record's own scripts, its fragment script or its aliases' scripts
 	};
 

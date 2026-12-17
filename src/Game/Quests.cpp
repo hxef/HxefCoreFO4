@@ -3,6 +3,9 @@
 #include "hxef/Vmad.h"
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <span>
 #include <utility>
@@ -36,16 +39,39 @@ namespace hxef::Quests
 		constexpr std::size_t FUNCTION_AT = 0x08;
 		constexpr std::size_t PARAMETER_AT[]{ 0x0C, 0x10 };
 
-		// The parameter types of vanilla's condition table that hold no form:
-		// a text, a whole number and a float.
-		constexpr std::int32_t NO_FORM_TYPES[]{ 0, 1, 2 };
+		// The parameter types that hold no form, by vanilla's own table of
+		// SCRIPT_PARAM_TYPE (AE 0x142F04540, OG 0x1437110E0), which the game
+		// reads as it turns a condition's IDs into forms after the data load
+		// (AE 0x14076AAE0, OG 0x14072D4A0): 8 bytes per type, "holds a form"
+		// at +5, byte for byte the same on OG and AE. Every other type holds
+		// a form, and so does a type past the table's 0x58, the safe side.
+		constexpr std::uint8_t NO_FORM_TYPES[]{ 0x00, 0x01, 0x02, 0x08, 0x0A, 0x12, 0x16, 0x17, 0x1C, 0x20, 0x29, 0x2D, 0x2E, 0x2F, 0x36,
+			0x3A, 0x3F, 0x42, 0x44, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x4C, 0x51, 0x52, 0x53, 0x55, 0x57 };
+		constexpr std::size_t  PARAMETER_TYPES = 0x58;
+		constexpr auto         NO_FORM = [] {
+			std::array<bool, PARAMETER_TYPES> table{};
+			for (const auto type : NO_FORM_TYPES) {
+				table[type] = true;
+			}
+			return table;
+		}();
+		static_assert(std::size(NO_FORM_TYPES) == 30);
+
+		// GetVATSValue's 2nd parameter names a form only for these values of
+		// its 1st, as the game's own check of it reads them.
+		constexpr std::uint16_t GET_VATS_VALUE = 407;
+		constexpr std::uint32_t VATS_FORM_VALUES[]{ 0, 1, 2, 3, 9, 10 };
 
 		// Whether parameter a_which of condition function a_function can hold
-		// a form. A condition's function indexes vanilla's script function
-		// table, whose record names its parameters' types. A function or
-		// parameter the table lacks counts as one, the safe side.
-		bool TakesForm(std::uint16_t a_function, std::size_t a_which)
+		// a form, a_first being the 1st parameter's value. A condition's
+		// function indexes vanilla's script function table, whose record names
+		// its parameters' types. A function the table lacks counts as one, the
+		// safe side, and a parameter past the function's count as none.
+		bool TakesForm(std::uint16_t a_function, std::size_t a_which, std::uint32_t a_first)
 		{
+			if (a_function == GET_VATS_VALUE && a_which == 1) {
+				return std::ranges::find(VATS_FORM_VALUES, a_first) != std::end(VATS_FORM_VALUES);
+			}
 			const auto functions = RE::SCRIPT_FUNCTION::GetScriptFunctions();
 			if (a_function >= functions.size()) {
 				return true;
@@ -54,8 +80,8 @@ namespace hxef::Quests
 			if (!function.parameters || a_which >= function.paramCount) {
 				return false;
 			}
-			const auto type = function.parameters[a_which].paramType.underlying();
-			return std::ranges::find(NO_FORM_TYPES, type) == std::end(NO_FORM_TYPES);
+			const auto type = static_cast<std::size_t>(function.parameters[a_which].paramType.underlying());
+			return type >= PARAMETER_TYPES || !NO_FORM[type];
 		}
 
 		void Conditions(const Placed::Record& a_record, const Placed::Chunk& a_chunk, std::vector<Named>& a_into)
@@ -64,9 +90,11 @@ namespace hxef::Quests
 				return;
 			}
 			std::uint16_t function = 0;
+			std::uint32_t first = 0;
 			std::memcpy(&function, a_chunk.data.data() + FUNCTION_AT, sizeof(function));
+			std::memcpy(&first, a_chunk.data.data() + PARAMETER_AT[0], sizeof(first));
 			for (std::size_t which = 0; which < std::size(PARAMETER_AT); which++) {
-				if (!TakesForm(function, which)) {
+				if (!TakesForm(function, which, first)) {
 					continue;
 				}
 				if (const auto form = a_record.MappedAt(a_chunk, PARAMETER_AT[which]); form != 0) {
