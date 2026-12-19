@@ -142,7 +142,7 @@ namespace hxef::Text
 
 	// A line of the page with no setting behind it, such as the grey line at
 	// the top of a page or a section title, by its id in config.json without
-	// <name>|. With tally, the folders of list files as ListFiles::List names
+	// <name>|. With tally, the folders of .ini lists as ListFiles::List names
 	// them, a list that lives as long as the game, its line is filled with
 	// what the last reads of those lists found together, see
 	// ListFiles::Counted. While they left lines out, tallySkipped is the line
@@ -178,7 +178,7 @@ namespace hxef::Text
 	// 1.11.240", Log for the Log title, sLogLevel for the name and help of the
 	// stepper iLogLevel:Log, iLogFiles for those of the slider
 	// iLogFiles:Log, both of which Mcm/Bridge.cpp answers, and lists.line
-	// for the list files line of Options::listFolders.
+	// for the .ini lists line of Options::listFolders.
 	[[nodiscard]] std::string MenuLine(std::string_view a_id);
 
 	// The lines of the Lock settings button, see Mcm.h: its name and help, the

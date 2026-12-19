@@ -15,7 +15,7 @@
 #include <string_view>
 
 // The lines of the MCM page by their id, the library's own lines of a main
-// page among them, the list files line of Options::listFolders too, the Lock
+// page among them, the .ini lists line of Options::listFolders too, the Lock
 // settings button's lines, and the names of parts
 // and settings the page and the main log use. Text.h says where the other
 // functions are, and Translations.cpp picks the player's language.
@@ -72,7 +72,7 @@ namespace hxef::Text
 				return ListFiles::Counted(skipped ? *line.tallySkipped : line.line, tally);
 			}
 		}
-		// The list files line of the marker @hxef lists, for a plugin that
+		// The .ini lists line of the marker @hxef lists, for a plugin that
 		// names its folders.
 		if (const auto folders = Given().listFolders; a_id == ListFiles::LINES_ID && !folders.empty()) {
 			const auto tally = ListFiles::Last(folders);

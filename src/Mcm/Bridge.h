@@ -109,7 +109,7 @@ namespace hxef::Mcm
 	// Options::holdNumbers is on, then Followed hears it.
 	void HoldAndFollow(const Settings::Named& a_setting);
 
-	// The main page's line that counts the list files of
+	// The main page's line that counts the .ini lists of
 	// Options::listFolders, in Lists.cpp: what its hidden switch lists:Any
 	// says, nothing for any other id or a plugin with no such folders, and
 	// whether a_id is that line, drawn grey, unless a line of the plugin's

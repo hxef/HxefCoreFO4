@@ -5,7 +5,8 @@
 #include <string>
 
 // A form's lasting name: the plugin file that adds the record and the ID inside
-// it, "Fallout4.esm|00000F", as a list file line names it (ListFiles::Spelled).
+// it, "Fallout4.esm|00000F", as a line of an .ini list names it
+// (ListFiles::Spelled).
 // It is the same in every load order and on OG and 1.11.240, so a log line that
 // names forms this way can be compared with another game's log or with what a
 // tool read from the plugin files, key by key.

@@ -345,7 +345,7 @@ namespace hxef::Mcm
 	// draws every line as htmlText, names and section titles too, so each is
 	// escaped. A grey row, a button and the plugin's own words come as html
 	// already, see PluginText. A line of Text::PageLines that asks for grey
-	// is drawn as the grey rows are, and so is the list files line of
+	// is drawn as the grey rows are, and so is the .ini lists line of
 	// Options::listFolders.
 	void GetFullName(const Params& a_params, std::string_view a_id)
 	{

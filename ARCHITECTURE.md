@@ -153,7 +153,7 @@ src/
     Lock.cpp               Lock settings with its button and box, the refusals while locked, and the greyed rows
     Notes.h/.cpp           the grey rows of each block, and what MCM asks of them
     TopList.cpp            the grey list on the plugin's main page
-    Lists.cpp              the main page's line that counts the list files of Options::listFolders, its hidden switch and its grey text
+    Lists.cpp              the main page's line that counts the .ini lists of Options::listFolders, its hidden switch and its grey text
     Held.cpp               every change that Followed hears, first kept within its row's min and max for a plugin with Options::holdNumbers
     Fit.cpp                how tall a grey row may be, and a row cut to fit
     PresetRows.cpp         the Preset rows of a plugin with presets. The list and its pick, the grey line under it, the 2 text fields, Reset preset and Delete preset with their boxes, the 3 hidden switches and the rows' words
@@ -170,7 +170,7 @@ src/
     Items.cpp              who holds an inventory list, and a trader's merchant chest
     ItemKinds.cpp          the reads of ItemKinds.h
     Locks.cpp              Level of Locks.h
-    ListFiles.cpp          the list files read and their forms found, and the last count of each list, declared in ListFiles.h
+    ListFiles.cpp          the .ini lists read and their forms found, and the last count of each list, declared in ListFiles.h
     Leveled.cpp            the reads of Leveled.h, and compile time checks of the pass and the fold on a small made up load order
     Rerolls.cpp            the reroll's places on both versions and their hooks, declared in Rerolls.h
     Rolls.cpp              the 5 places of Rolls.h, their hooks and their thread scopes
@@ -481,8 +481,8 @@ plugin's ini can name the library's keys the same way, such as
 `@hxef iLogFiles`. `join_config` and `join_ini` in `xmake/texts.lua` replace
 the markers with the real rows and lines when the files are written.
 
-`@hxef lists <group>` gives the grey line that counts the list files of
-`Options::listFolders`, such as "List files read: 2, entries: 131.". It shows
+`@hxef lists <group>` gives the grey line that counts the .ini lists of
+`Options::listFolders`, such as ".ini lists read: 2, entries: 131.". It shows
 while the last read of those files used or skipped at least 1 line, and the
 library supplies its text. `join_config` stops on a group number outside 1 to
 30, the range MCM accepts. `join_all` runs these 2 joins and the join of the

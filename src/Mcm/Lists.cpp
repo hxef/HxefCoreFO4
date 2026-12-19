@@ -7,7 +7,7 @@
 #include <optional>
 #include <string_view>
 
-// The main page's line that counts the plugin's list files, for a plugin
+// The main page's line that counts the plugin's .ini lists, for a plugin
 // whose Options::listFolders names them. The words are Text::MenuLine's. A
 // line of the plugin's own PageLines with the same id wins, as for every
 // line the library answers.

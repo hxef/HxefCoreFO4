@@ -173,7 +173,7 @@ namespace hxef::ListFiles
 	// file name.
 	// In {2} and {4} a file or folder that could not be read counts as 1.
 	// Each line takes the slots it needs, so the plugin words its own, such
-	// as "{0} list files read, {1} entries, {4} lines skipped. {5} names
+	// as "{0} .ini lists read, {1} entries, {4} lines skipped. {5} names
 	// them." A row of Text::PageLines with its tally set shows it as 1 line
 	// of the MCM page.
 	[[nodiscard]] std::string Counted(Text::Key a_line, std::string_view a_folder);
@@ -190,7 +190,7 @@ namespace hxef::ListFiles
 	inline constexpr std::string_view LINES_SHOWN_ID = "lists:Any";
 	inline constexpr std::string_view LINES_ID = "lists.line";
 
-	// Words a list file's summary and lines share.
+	// Words an .ini list's summary and lines share.
 
 	// ": a, b and c" to end a summary's count, ": a" for 1 part, empty for none.
 	[[nodiscard]] std::string Joined(const std::vector<std::string>& a_parts);

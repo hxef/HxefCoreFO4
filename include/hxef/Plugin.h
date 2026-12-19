@@ -137,7 +137,7 @@ namespace hxef
 		// The list folders of the plugin's that the main page's line counts
 		// together, each as ListFiles::List::folder names it, such as
 		// { "Exclude" }. With them the marker "@hxef lists <group>" of
-		// config.json shows "List files read: 2, entries: 131." while their
+		// config.json shows ".ini lists read: 2, entries: 131." while their
 		// last reads took a line or left one out, and the library answers its
 		// hidden switch lists:Any and its line lists.line, see
 		// xmake/texts.lua. A PageLines row of the plugin's with the id
